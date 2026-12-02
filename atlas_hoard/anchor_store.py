@@ -53,10 +53,11 @@ class AnchorMixin:
     def _note_revision(self, file_id, revision, size, path):
         last = self.db.execute("SELECT seq,revision FROM file_revisions WHERE file_id=? ORDER BY seq DESC LIMIT 1", (file_id,)).fetchone()
         if last and last["revision"] == revision:
-            return last["seq"]
-        seq = (last["seq"] if last else 0) + 1
-        self.db.execute("INSERT INTO file_revisions VALUES (?,?,?,?,?)", (file_id, seq, revision, size, time.time()))
-        if last:
+            seq = last["seq"]
+        else:
+            seq = (last["seq"] if last else 0) + 1
+            self.db.execute("INSERT INTO file_revisions VALUES (?,?,?,?,?)", (file_id, seq, revision, size, time.time()))
+        if seq > 1:
             try:
                 self._reresolve(file_id, seq, revision, path)
             except Exception:
@@ -73,7 +74,10 @@ class AnchorMixin:
         return data
 
     def _reresolve(self, file_id, seq, revision, path):
-        rows = self.db.execute("SELECT * FROM anchors WHERE file_id=? AND created_seq<?", (file_id, seq)).fetchall()
+        rows = self.db.execute(
+            "SELECT * FROM anchors WHERE file_id=? AND created_seq<? AND NOT EXISTS "
+            "(SELECT 1 FROM anchor_status WHERE anchor_id=anchors.id AND seq=?)", (file_id, seq, seq)
+        ).fetchall()
         if not rows or not Path(path).is_file():
             return
         try:
@@ -245,7 +249,7 @@ class AnchorMixin:
         view = self._anchor_view(row, seq)
         fview = self._file_view(frow, project)
         rev = self.db.execute("SELECT * FROM file_revisions WHERE file_id=? AND seq=?", (frow["id"], seq)).fetchone()
-        viewable = seq == current and fview["exists"] and frow["state"] == "available"
+        viewable = seq == current and fview["exists"] and frow["state"] == "available" and not view["stale"]
         opened = {"file_id": frow["id"], "path": fview["path"], "file_uri": fview["uri"], "anchor_uri": view["uri"],
                   "revision": rev["revision"], "revision_seq": seq, "current_revision_seq": current, "viewable": viewable,
                   "status": view["status"], **engine.open_block(row["kind"], view["location"])}

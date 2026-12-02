@@ -9,7 +9,8 @@
       status:{intact:"Intacta", moved:"Movida", changed:"Cambiada", lost:"Perdida"}, kinds:{text:"Texto", cell:"Celdas", pdf:"PDF (página y rectángulo)", code:"Símbolo de código", image:"Región de imagen", time:"Intervalo de tiempo", mesh:"Pieza 3D"},
       fields:{quote:"Cita exacta del texto", line_start:"Línea inicial", line_end:"Línea final", ref:"Hoja y rango (Hoja1!A1:B3)", page:"Página", x0:"Izquierda (0–1)", y0:"Arriba (0–1)", x1:"Derecha (0–1)", y1:"Abajo (0–1)", symbol:"Símbolo (Clase.método)",
         x:"x (0–1)", y:"y (0–1)", w:"Ancho (0–1)", h:"Alto (0–1)", start:"Inicio (s)", end:"Fin (s)", node:"Nombre del nodo", faces:"Caras (opcional, separadas por comas)"},
-      hint:"Los rectángulos son proporciones de la página con el origen arriba a la izquierda.", viewable:"Se puede abrir en el archivo actual", notViewable:"Esa revisión ya no es el archivo en disco"},
+      hint:"Los rectángulos son proporciones de la página con el origen arriba a la izquierda.", viewable:"Se puede abrir en el archivo actual", notViewable:"Esa revisión ya no es el archivo en disco",
+      staleStatus:"Pendiente de comprobar", staleLocation:"La ubicación sigue pendiente de comprobar en esta revisión"},
     en: {title:"Anchors", intro:"An anchor points to an exact place inside a registered file (text, cells, a PDF page and rectangle…). Atlas pins it to the revision it was made on and, when the file changes, checks whether it is still intact, moved, changed or lost. Atlas never edits the file.",
       file:"File", pickFile:"Select a registered file", revision:"Revision", latest:"Latest known", newAnchor:"New anchor", close:"Close", kind:"Type", label:"Name", comment:"Comment (optional)",
       create:"Create anchor", empty:"This file has no anchors yet.", noFile:"Choose a file to see its anchors.", retry:"Retry", resolve:"Open place", copy:"Copy link", addComment:"Comment",
@@ -17,7 +18,8 @@
       status:{intact:"Intact", moved:"Moved", changed:"Changed", lost:"Lost"}, kinds:{text:"Text", cell:"Cells", pdf:"PDF (page and rectangle)", code:"Code symbol", image:"Image region", time:"Time range", mesh:"3D part"},
       fields:{quote:"Exact quote", line_start:"First line", line_end:"Last line", ref:"Sheet and range (Sheet1!A1:B3)", page:"Page", x0:"Left (0–1)", y0:"Top (0–1)", x1:"Right (0–1)", y1:"Bottom (0–1)", symbol:"Symbol (Class.method)",
         x:"x (0–1)", y:"y (0–1)", w:"Width (0–1)", h:"Height (0–1)", start:"Start (s)", end:"End (s)", node:"Node name", faces:"Faces (optional, comma separated)"},
-      hint:"Rectangles are page fractions with the origin at the top left.", viewable:"Can be opened in the current file", notViewable:"That revision is no longer the file on disk"}
+      hint:"Rectangles are page fractions with the origin at the top left.", viewable:"Can be opened in the current file", notViewable:"That revision is no longer the file on disk",
+      staleStatus:"Check pending", staleLocation:"The location still needs to be checked in this revision"}
   };
   const lang = (typeof navigator !== "undefined" && /^en/i.test(navigator.language || "")) ? "en" : "es";
   const t = T[lang];
@@ -122,18 +124,21 @@
     }
     function row(a) {
       const item = el("article", undefined, "anchor-item"), top = el("div", undefined, "derived-heading");
-      const badge = el("span", t.status[a.status], "anchor-status anchor-" + a.status);
+      const badge = a.stale ? el("span", t.staleStatus, "anchor-status")
+        : el("span", t.status[a.status], "anchor-status anchor-" + a.status);
       top.append(el("h3", a.label), badge);
-      item.append(top, el("p", `${t.kinds[a.kind]} · ${t.origin} r${a.revision_seq} → r${a.status_revision_seq}`, "muted"), el("p", place(a), "path"), el("p", a.detail, "muted"));
+      item.append(top, el("p", `${t.kinds[a.kind]} · ${t.origin} r${a.revision_seq} → r${a.status_revision_seq}`, "muted"), el("p", place(a), "path"));
+      if (!a.stale) item.append(el("p", a.detail, "muted"));
       const out = el("div", undefined, "anchor-detail"), actions = el("div", undefined, "form-actions");
       actions.append(btn(t.resolve, async () => {
         try {
           const r = await call("anchor_resolve", {anchor_id:a.id, ...(draft.revision ? {revision:Number(draft.revision)} : {})});
-          out.replaceChildren(el("p", r.open.viewable ? t.viewable : t.notViewable, "muted"), el("pre", JSON.stringify(r.open, null, 2), "path"));
+          const availability = r.anchor.stale ? t.staleLocation : r.open.viewable ? t.viewable : t.notViewable;
+          out.replaceChildren(el("p", availability, "muted"), el("pre", JSON.stringify(r.open, null, 2), "path"));
           const hist = el("details"); hist.append(el("summary", t.history));
           for (const h of r.history) hist.append(el("p", `r${h.revision_seq} · ${t.status[h.status]} — ${h.detail}`, "muted"));
           for (const c of r.comments) hist.append(el("p", `${t.comments}: r${c.revision_seq} · ${c.author}: ${c.text}`, "muted"));
-          out.append(hist); message(t.resolved);
+          out.append(hist); message(r.anchor.stale ? "" : t.resolved);
         } catch (err) {message(err.message, true);}
       }), btn(t.copy, () => copy(a.uri)));
       const note = el("input"); note.placeholder = t.commentPh; note.maxLength = 4000;

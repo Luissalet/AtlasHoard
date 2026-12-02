@@ -210,6 +210,42 @@ def test_import_is_explicit_operator_only_and_preserves_source_and_destination(s
     assert source.read_bytes() == Path(imported["path"]).read_bytes() == b"one png"
 
 
+@pytest.mark.parametrize("grows_after_inspection", [False, True])
+def test_import_caps_staging_and_keeps_retry_available(store, tmp_path, monkeypatch, grows_after_inspection):
+    from atlas_hoard import store as storage
+
+    p = project(store)
+    shared = Path(p["shared_path"])
+    source = tmp_path / "source.txt"
+    source.write_bytes(b"x" * (8 if grows_after_inspection else 9))
+    digest = storage.digest
+    staged_reads = []
+
+    def inspect(path):
+        if path.parent == shared and path.name.startswith(".atlas-import-"):
+            staged_reads.append(path.stat().st_size)
+        result = digest(path)
+        if grows_after_inspection and path == source and result[1] == 8:
+            source.write_bytes(b"x" * 9)
+        return result
+
+    monkeypatch.setattr(storage, "MAX_FILE_BYTES", 8)
+    args = {"project_id": p["id"], "source_path": str(source), "request_id": "size-retry"}
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "digest", inspect)
+        with pytest.raises(StoreError) as failed:
+            store.dispatch("atlas_file_import", args)
+
+    assert list(shared.iterdir()) == []
+    assert source.read_bytes() == b"x" * 9
+    assert staged_reads == []
+    assert failed.value.status == 413
+    source.write_bytes(b"x" * 8)
+    imported = store.dispatch("atlas_file_import", args)["file"]
+    assert Path(imported["path"]).read_bytes() == b"x" * 8
+    assert list(shared.iterdir()) == [Path(imported["path"])]
+
+
 def test_external_sources_are_readonly_live_inputs_with_fresh_revisions(store, tmp_path):
     p = project(store)
     root_asset = register(store, p, "shared/root-source.txt", b"project root asset")

@@ -27,8 +27,9 @@ size. Its response includes `changed`; a missing source is returned with
 Atlas refuses a second link to the same source in a project, missing paths,
 and paths already inside that project. A linked source cannot be registered as
 a derived output. `atlas_file_import` remains available when a deliberate copy
-into shared storage is wanted; ordinary `atlas_file_register` behavior is
-unchanged.
+into shared storage is wanted. Imports enforce the 512 MiB inspection limit
+while copying. If the source exceeds that limit, Atlas responds with HTTP 413
+and removes the staging file.
 
 `input_readonly` describes Atlas's file role and API behavior. It is not an OS
 permission change: applications that can access the source path can still edit

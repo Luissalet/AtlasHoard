@@ -12,7 +12,6 @@ import os
 from pathlib import Path
 import re
 import secrets
-import shutil
 import sqlite3
 import threading
 import time
@@ -59,7 +58,7 @@ def digest(path):
         raise StoreError(bad)
     before = path.stat()
     if before.st_size > MAX_FILE_BYTES:
-        raise StoreError("file exceeds the 512 MiB inspection limit; it may still be used directly")
+        raise StoreError("file exceeds the 512 MiB inspection limit; it may still be used directly", 413)
     hasher = hashlib.sha256()
     size = 0
     with path.open("rb") as stream:
@@ -67,7 +66,7 @@ def digest(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             size += len(chunk)
             if size > MAX_FILE_BYTES:
-                raise StoreError("file grew beyond the inspection limit")
+                raise StoreError("file grew beyond the inspection limit", 413)
             hasher.update(chunk)
         after = os.fstat(stream.fileno())
     current = path.stat()
@@ -447,8 +446,15 @@ class Workspace(AnchorMixin):
             if target.exists():
                 raise StoreError("destination exists; originals are never overwritten", 409)
             temp = target.parent / (".atlas-import-" + secrets.token_hex(8))
+            staged = temp.open("xb")
             try:
-                shutil.copyfile(source, temp)
+                with staged, source.open("rb") as stream:
+                    remaining = MAX_FILE_BYTES
+                    while chunk := stream.read(min(1024 * 1024, remaining + 1)):
+                        if len(chunk) > remaining:
+                            raise StoreError("file grew beyond the import limit", 413)
+                        staged.write(chunk)
+                        remaining -= len(chunk)
                 if digest(temp)[0] != revision or digest(source)[0] != revision:
                     raise StoreError("source changed during import", 409)
                 # Same-directory hard link publishes the completed file atomically,

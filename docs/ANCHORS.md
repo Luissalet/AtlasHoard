@@ -59,6 +59,10 @@ kind-specific keys (`line_start`/`line_end`, `char_start`/`char_end`, `page`,
 and a `fragment` (`page=3`, `t=2.5,4.0`, `L12-L14`, `Sheet1!A1:B3`). With
 `revision` it returns the place on an earlier observed revision; then `viewable`
 is false because the file on disk is no longer that content.
+An interrupted check can also leave `anchor.stale` true and `open.viewable`
+false. The location then belongs to `anchor.status_revision_seq`. A later
+resolve retries unchecked anchors on the current revision, keeping the
+statuses already recorded for it.
 
 ## Limits
 

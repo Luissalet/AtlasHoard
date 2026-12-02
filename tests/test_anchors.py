@@ -79,6 +79,43 @@ def test_text_changed_and_lost_and_offsets_selectors(store, proj):
         anchor(store, f, "text", {"quote": "not in file"})
 
 
+def test_failed_relocation_does_not_make_old_coordinates_viewable(store, proj, monkeypatch):
+    f = put(store, proj, "shared/doc.txt", V1)
+    a = anchor(store, f, "text", {"quote": "quick brown fox"})
+
+    def interrupted_read(*args):
+        raise OSError("fixture: file became unavailable during relocation")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "_read_revision", interrupted_read)
+        rewrite(store, proj, f, "shared/doc.txt", V2)
+        result = resolve(store, a)
+
+    assert result["anchor"]["stale"] is True
+    assert result["anchor"]["status_revision_seq"] == 1
+    assert result["open"]["revision_seq"] == result["open"]["current_revision_seq"] == 2
+    assert result["open"]["path"].endswith("doc.txt")
+    assert result["open"]["viewable"] is False
+
+
+def test_retry_relocates_anchors_on_the_same_revision(store, proj, monkeypatch):
+    f = put(store, proj, "shared/doc.txt", V1)
+    a = anchor(store, f, "text", {"quote": "quick brown fox"})
+
+    def interrupted_read(*args):
+        raise OSError("fixture: file became unavailable during relocation")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "_read_revision", interrupted_read)
+        rewrite(store, proj, f, "shared/doc.txt", V2)
+
+    result = resolve(store, a)
+    assert result["anchor"]["stale"] is False
+    assert result["status"] == "moved"
+    assert result["open"]["viewable"] and result["open"]["line_start"] == 6
+    assert [entry["revision_seq"] for entry in result["history"]] == [1, 2]
+
+
 def test_csv_cell_changed_and_moved_by_row_insert(store, proj):
     f = put(store, proj, "shared/data.csv", "name,qty\nbolt,10\nnut,20\n")
     cell = anchor(store, f, "cell", {"ref": "csv!B2"})

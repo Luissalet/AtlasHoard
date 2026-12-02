@@ -81,6 +81,7 @@ Las mutaciones llevan un `request_id` que guarda un recibo persistente para los 
 - Contexto por vista: un proyecto abierto se envía como `project` (id, nombre, esfera, propietario, objetivo, estado, miembros, ruta, ruta compartida) y los archivos del área actual como `file`, hasta 50 (título, ruta relativa, app, revisión, estado, presencia, ruta). Solo se envían metadatos, nunca el contenido de los archivos.
 - Los campos sin guardar (`project_create`, `file_register`) se devuelven con el evento de ventana `atlas:context-request`. Cuando el asistente termina un turno, el proyecto abierto se recarga en el sitio, conservando el texto, el foco y el cursor de lo que se está escribiendo.
 - El relevo se monta bajo `/api/copilot/*` (exige sesión o token, salvo el script del lanzador) y el script de la página se sirve en `/copilot-context.js`. La política de seguridad de contenido se mantiene estricta.
+- `GET /api/copilot/info` devuelve los metadatos locales y el último destino conocido. Al abrir el panel, el lanzador consulta `?recheck=1` para localizar el destino actual.
 
 **Skills.** La app lleva `shared-project-files`, `revision-aware-media` y `verification-loop` de la biblioteca de skills de la familia para los agentes que se conectan, que se leen con `skills_list` y `skill_read` y se asignan en la página de skills (`/api/agent/skills/page`) o en la pestaña Skills del hub.
 

@@ -8,6 +8,7 @@ from atlas_hoard.contracts import catalogue
 from atlas_hoard.store import Workspace
 from atlas_hoard.server import make_server
 from atlas_hoard.hoard_link import family
+from atlas_hoard.hoard_link import where
 
 
 def http(base, path, body=None, headers=None):
@@ -164,6 +165,29 @@ def test_shared_assistant_launcher_is_injected_and_its_routes_are_guarded(app):
     assert code == 200 and b"faustus-chat" in raw
     assert http(base, "/api/copilot/info")[0] == 401
     assert http(base, "/api/copilot/proxy", {"path": "/api/chat/x"})[0] == 401
+
+
+def test_copilot_info_reads_cached_metadata_without_discovery(app, monkeypatch):
+    base, _ = app
+    discovery = []
+
+    def no_candidates(*args, **kwargs):
+        discovery.append(True)
+        return []
+
+    monkeypatch.setattr(where, "faustus_urls", no_candidates)
+    auth = {"Authorization": "Bearer operator-token"}
+    code, raw, _ = http(base, "/api/copilot/info", headers=auth)
+    assert discovery == []
+    assert code == 200 and json.loads(raw)["settings_url"] is None
+    assert json.loads(raw)["destination"] == "unknown"
+    assert json.loads(raw)["tool_server_id"] == "atlas"
+
+    code, raw, _ = http(base, "/api/copilot/info?recheck=1", headers=auth)
+    assert discovery == [True]
+    assert code == 503 and json.loads(raw)["code"] == "copilot_unavailable"
+    code, launcher, _ = http(base, "/api/copilot/launcher.js")
+    assert code == 200 and b"/api/copilot/info?recheck=1" in launcher
 
 
 @pytest.mark.parametrize(("headers", "expected"), [

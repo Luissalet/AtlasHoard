@@ -81,6 +81,7 @@ Mutations take a `request_id` that stores a persistent receipt for retries; this
 - Context per view: an open project is sent as kind `project` (id, name, sphere, owner, goal, state, members, path, shared path) and the files of the current area as kind `file`, up to 50 (title, relative path, app, revision, state, presence, path). Only metadata is sent, never file contents.
 - Unsaved fields (`project_create`, `file_register`) are returned on the `atlas:context-request` window event. When the assistant finishes a turn the open project reloads in place, keeping the text, focus and cursor of what is being typed.
 - The relay is mounted under `/api/copilot/*` (session or token required, except the launcher script) and the page script is served at `/copilot-context.js`. The content security policy stays strict.
+- `GET /api/copilot/info` serves local metadata and the last known destination. The launcher requests `?recheck=1` when the panel opens to discover the current destination.
 
 **Skills.** The app carries `shared-project-files`, `revision-aware-media` and `verification-loop` from the family's skill library for connecting agents, read with `skills_list` and `skill_read`, assigned on the skills page (`/api/agent/skills/page`) or in the hub's Skills tab.
 

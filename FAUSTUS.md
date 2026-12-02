@@ -15,7 +15,7 @@ de un archivo registrado, para que Faustus u otro Hoard pueda saltar allí.
 * Cada ancla guarda el hash y el número de la revisión en que se creó, una etiqueta, un comentario opcional y una instantánea del contenido.
 * Al registrarse o refrescarse una revisión nueva, cada ancla se vuelve a resolver y queda `intact`, `moved`, `changed` o `lost` para esa revisión. La historia nunca se reescribe: un comentario hecho en la revisión 1 sigue en la revisión 1 e indica qué pasó en la 2.
 * `atlas_anchor_resolve` devuelve el bloque `open` (ruta, URI, revisión, página/rectángulo, tiempo, celda, líneas del símbolo, nodo de malla, `viewable`, `fragment`).
-* Para saltar a un lugar: llama a `atlas_anchor_resolve` y abre `open.path` en el lugar indicado; si `open.viewable` es falso, esa revisión ya no es el archivo en disco.
+* Para saltar a un lugar, llama a `atlas_anchor_resolve` y usa `open.path` y sus coordenadas cuando `open.viewable` sea verdadero. Si `anchor.stale` es verdadero, vuelve a resolver para comprobar la ubicación en la revisión actual.
 * Interfaz: pestaña **Anclas / Anchors** del proyecto (español de España e inglés según el navegador).
 * Límites: no se guardan copias de revisiones antiguas; archivos de más de 64 MiB sin anclas de texto/celdas/PDF/malla/código; PDF con texto requiere `pypdf`; no se detectan renombrados de nodos ni símbolos (se informan como `lost`).
 * El allowlist de herramientas del Hub (`family-services.json` de HoardLink) debe ampliarse en el repositorio de HoardLink para que otros Hoards llamen a las herramientas de anclas a través del Hub; la copia vendida no se edita aquí.

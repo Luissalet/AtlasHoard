@@ -25,10 +25,11 @@ test('anchor panel builds selectors, lists statuses per revision and resolves a 
   assert.deepEqual(JSON.parse(JSON.stringify(A.selectorFrom('text', {line_start: '4'}))), {line_start: 4, line_end: 4});
   assert.equal(A.place({kind: 'pdf', location: {page: 3, rect: [0, 0, 1, 1]}}), 'p.3 [0, 0, 1, 1]');
   const calls = [];
+  let stale = false;
   const call = async (name, args) => {
     calls.push([name, args]);
-    if (name === 'anchor_list') return {anchors: [{id: 'a1', uri: 'hoard://atlas/anchor/a1', label: 'Cláusula', kind: 'text', status: 'moved', revision_seq: 1, status_revision_seq: 2, detail: 'mismo texto', location: {line_start: 6, line_end: 6, quote: 'zorro'}}], revisions: [{seq: 1, revision: 'sha256:aaaaaaaaaaaa'}, {seq: 2, revision: 'sha256:bbbbbbbbbbbb'}]};
-    if (name === 'anchor_resolve') return {open: {viewable: true, line_start: 6}, history: [{revision_seq: 1, status: 'intact', detail: 'x'}, {revision_seq: 2, status: 'moved', detail: 'y'}], comments: []};
+    if (name === 'anchor_list') return {anchors: [{id: 'a1', uri: 'hoard://atlas/anchor/a1', label: 'Cláusula', kind: 'text', status: 'moved', stale, revision_seq: 1, status_revision_seq: 2, detail: 'mismo texto', location: {line_start: 6, line_end: 6, quote: 'zorro'}}], revisions: [{seq: 1, revision: 'sha256:aaaaaaaaaaaa'}, {seq: 2, revision: 'sha256:bbbbbbbbbbbb'}]};
+    if (name === 'anchor_resolve') return {anchor: {stale}, open: {viewable: true, line_start: 6}, history: [{revision_seq: 1, status: 'intact', detail: 'x'}, {revision_seq: 2, status: 'moved', detail: 'y'}], comments: []};
     return {};
   };
   const view = {project: {id: 'p1', members: ['writer']}, files: [{id: 'f1', title: 'doc', relative_path: 'shared/doc.txt', exists: true}]};
@@ -45,4 +46,9 @@ test('anchor panel builds selectors, lists statuses per revision and resolves a 
   await open.listeners.click();
   assert.match(text(panel), /Se puede abrir en el archivo actual/);
   assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['anchor_resolve', {anchor_id: 'a1'}]);
+
+  stale = true;
+  await select.listeners.change();
+  const badge = walk(panel).find(n => n.className?.startsWith('anchor-status'));
+  assert.equal(badge.textContent, 'Pendiente de comprobar');
 });

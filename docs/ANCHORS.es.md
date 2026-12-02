@@ -60,6 +60,10 @@ del tipo (`line_start`/`line_end`, `char_start`/`char_end`, `page`, `rect`,
 `fragment` (`page=3`, `t=2.5,4.0`, `L12-L14`, `Hoja1!A1:B3`). Con `revision`
 devuelve el lugar en una revisión anterior ya observada; entonces `viewable` es
 falso porque el archivo en disco ya no tiene ese contenido.
+Si se interrumpe la comprobación, `anchor.stale` puede ser verdadero y
+`open.viewable` falso. La ubicación corresponde entonces a
+`anchor.status_revision_seq`. Al volver a resolver, Atlas comprueba las anclas
+pendientes de la revisión actual y conserva los estados que ya registró.
 
 ## Límites
 

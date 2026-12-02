@@ -51,6 +51,8 @@ class CopilotRelay:
         self.timeout = timeout
         self._selected = None
         self._selection_lock = Lock()
+        self._check_sequence = 0
+        self._published_sequence = 0
         self._hub_url = config.hub_url
         self._candidates = candidates
         self._local_probe_timeout = local_probe_timeout
@@ -81,9 +83,12 @@ class CopilotRelay:
                 self._selected = None
 
     def _locate(self, *, recheck=False):
-        observed = self._publication()
-        if not recheck and observed and time.monotonic() < observed.until:
-            return observed
+        with self._selection_lock:
+            observed = self._selected
+            if not recheck and observed and time.monotonic() < observed.until:
+                return observed
+            self._check_sequence += 1
+            sequence = self._check_sequence
         # The configured addresses precede any address published by the Hub's placement.
         candidates = self._candidates() if self._candidates is not None else where.faustus_urls(self.urls, hub=self._hub_url)
         for base in candidates:
@@ -94,8 +99,14 @@ class CopilotRelay:
                     if response.status == 200 and json.load(response).get("contract_version"):
                         published = _Publication(base, time.monotonic() + 20)
                         with self._selection_lock:
-                            self._selected = published
-                        return published
+                            # Probes finish in any order. Keep the newest successful check.
+                            if sequence > self._published_sequence:
+                                self._published_sequence = sequence
+                                self._selected = published
+                            current = self._selected
+                        if current is not None:
+                            return current
+                        break
             except urllib.error.HTTPError as error:
                 error.close()
             except (OSError, ValueError, AttributeError):

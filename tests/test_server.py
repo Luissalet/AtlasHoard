@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 import json
 import threading
 import urllib.error
@@ -9,6 +11,7 @@ from atlas_hoard.store import Workspace
 from atlas_hoard.server import make_server
 from atlas_hoard.hoard_link import family
 from atlas_hoard.hoard_link import where
+from atlas_hoard.hoard_link.copilot_stdlib import CopilotRelay
 
 
 def http(base, path, body=None, headers=None):
@@ -188,6 +191,41 @@ def test_copilot_info_reads_cached_metadata_without_discovery(app, monkeypatch):
     assert code == 503 and json.loads(raw)["code"] == "copilot_unavailable"
     code, launcher, _ = http(base, "/api/copilot/launcher.js")
     assert code == 200 and b"/api/copilot/info?recheck=1" in launcher
+
+
+@pytest.mark.parametrize("completion_order", [(1, 0), (0, 1)])
+def test_overlapping_copilot_checks_publish_the_newest_success(tmp_path, monkeypatch, completion_order):
+    urls = ("http://127.0.0.1:6974", "http://127.0.0.1:6975")
+    candidates = iter((urls[:1], urls[1:]))
+    relay = CopilotRelay("atlas", tmp_path, token="", env={}, candidates=lambda: next(candidates))
+    entered = [threading.Event(), threading.Event()]
+    release = [threading.Event(), threading.Event()]
+
+    def probe(request, timeout):
+        index = urls.index(f"http://{request.host}")
+        entered[index].set()
+        assert release[index].wait(30)
+        response = BytesIO(b'{"contract_version":1}')
+        response.status = 200
+        return response
+
+    monkeypatch.setattr(relay._opener, "open", probe)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        try:
+            checks = []
+            for started in entered:
+                checks.append(pool.submit(relay.info, recheck=True))
+                assert started.wait(30)
+            assert relay.info()["settings_url"] is None
+
+            for index in completion_order:
+                release[index].set()
+                checks[index].result(timeout=30)
+                expected = urls[1] if release[1].is_set() else urls[0]
+                assert relay.info()["settings_url"] == expected + "/studio/settings"
+        finally:
+            for event in release:
+                event.set()
 
 
 @pytest.mark.parametrize(("headers", "expected"), [

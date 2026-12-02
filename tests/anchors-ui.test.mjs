@@ -26,10 +26,15 @@ test('anchor panel builds selectors, lists statuses per revision and resolves a 
   assert.equal(A.place({kind: 'pdf', location: {page: 3, rect: [0, 0, 1, 1]}}), 'p.3 [0, 0, 1, 1]');
   const calls = [];
   let stale = false;
+  const anchor = (stale) => ({
+    id: 'a1', uri: 'hoard://atlas/anchor/a1', label: 'Cláusula', kind: 'text',
+    status: stale ? 'intact' : 'moved', stale, revision_seq: 1, status_revision_seq: stale ? 1 : 2,
+    detail: 'mismo texto', location: {line_start: stale ? 2 : 6, line_end: stale ? 2 : 6, quote: 'zorro'},
+  });
   const call = async (name, args) => {
     calls.push([name, args]);
-    if (name === 'anchor_list') return {anchors: [{id: 'a1', uri: 'hoard://atlas/anchor/a1', label: 'Cláusula', kind: 'text', status: 'moved', stale, revision_seq: 1, status_revision_seq: 2, detail: 'mismo texto', location: {line_start: 6, line_end: 6, quote: 'zorro'}}], revisions: [{seq: 1, revision: 'sha256:aaaaaaaaaaaa'}, {seq: 2, revision: 'sha256:bbbbbbbbbbbb'}]};
-    if (name === 'anchor_resolve') return {anchor: {stale}, open: {viewable: true, line_start: 6}, history: [{revision_seq: 1, status: 'intact', detail: 'x'}, {revision_seq: 2, status: 'moved', detail: 'y'}], comments: []};
+    if (name === 'anchor_list') return {anchors: [anchor(stale)], revisions: [{seq: 1, revision: 'sha256:aaaaaaaaaaaa'}, {seq: 2, revision: 'sha256:bbbbbbbbbbbb'}]};
+    if (name === 'anchor_resolve') return {anchor: anchor(stale), open: {viewable: !stale, line_start: stale ? 2 : 6}, history: [{revision_seq: 1, status: 'intact', detail: 'x'}, {revision_seq: 2, status: 'moved', detail: 'y'}], comments: []};
     return {};
   };
   const view = {project: {id: 'p1', members: ['writer']}, files: [{id: 'f1', title: 'doc', relative_path: 'shared/doc.txt', exists: true}]};
@@ -49,6 +54,19 @@ test('anchor panel builds selectors, lists statuses per revision and resolves a 
 
   stale = true;
   await select.listeners.change();
-  const badge = walk(panel).find(n => n.className?.startsWith('anchor-status'));
+  const row = walk(panel).find(n => n.className === 'anchor-item');
+  const badge = walk(row).find(n => n.className?.startsWith('anchor-status'));
   assert.equal(badge.textContent, 'Pendiente de comprobar');
+  assert.match(text(row), /r1 → r1.*L2–L2/);
+  const reopen = walk(row).find(n => n.tag === 'button' && n.textContent === 'Abrir lugar');
+  await reopen.listeners.click();
+  assert.match(text(row), /La ubicación sigue pendiente de comprobar en esta revisión/);
+
+  stale = false;
+  await reopen.listeners.click();
+  assert.equal(walk(panel).find(n => n.className === 'anchor-item'), row);
+  assert.equal(walk(row).find(n => n.className?.startsWith('anchor-status')).textContent, 'Movida');
+  assert.match(text(row), /r1 → r2.*L6–L6/);
+  assert.doesNotMatch(text(row), /Pendiente de comprobar|L2–L2/);
+  assert.match(text(row), /Se puede abrir en el archivo actual/);
 });

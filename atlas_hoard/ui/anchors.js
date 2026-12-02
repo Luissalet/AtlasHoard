@@ -124,15 +124,24 @@
     }
     function row(a) {
       const item = el("article", undefined, "anchor-item"), top = el("div", undefined, "derived-heading");
-      const badge = a.stale ? el("span", t.staleStatus, "anchor-status")
-        : el("span", t.status[a.status], "anchor-status anchor-" + a.status);
+      const badge = el("span"), revision = el("p", undefined, "muted");
+      const location = el("p", undefined, "path"), detail = el("p", undefined, "muted");
+      function updateSummary(anchor) {
+        badge.className = anchor.stale ? "anchor-status" : "anchor-status anchor-" + anchor.status;
+        badge.textContent = anchor.stale ? t.staleStatus : t.status[anchor.status];
+        revision.textContent = `${t.kinds[anchor.kind]} · ${t.origin} r${anchor.revision_seq} → r${anchor.status_revision_seq}`;
+        location.textContent = place(anchor);
+        detail.hidden = anchor.stale;
+        detail.textContent = anchor.stale ? "" : anchor.detail;
+      }
+      updateSummary(a);
       top.append(el("h3", a.label), badge);
-      item.append(top, el("p", `${t.kinds[a.kind]} · ${t.origin} r${a.revision_seq} → r${a.status_revision_seq}`, "muted"), el("p", place(a), "path"));
-      if (!a.stale) item.append(el("p", a.detail, "muted"));
+      item.append(top, revision, location, detail);
       const out = el("div", undefined, "anchor-detail"), actions = el("div", undefined, "form-actions");
       actions.append(btn(t.resolve, async () => {
         try {
           const r = await call("anchor_resolve", {anchor_id:a.id, ...(draft.revision ? {revision:Number(draft.revision)} : {})});
+          updateSummary(r.anchor);
           const availability = r.anchor.stale ? t.staleLocation : r.open.viewable ? t.viewable : t.notViewable;
           out.replaceChildren(el("p", availability, "muted"), el("pre", JSON.stringify(r.open, null, 2), "path"));
           const hist = el("details"); hist.append(el("summary", t.history));

@@ -44,7 +44,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - Cuando se registra o refresca una revisión nueva, Atlas vuelve a localizar cada ancla y la anota como intacta, movida, cambiada o perdida en esa revisión; las anclas y sus comentarios siguen fijados a la revisión en la que se hicieron. La pestaña **Anclas / Anchors** del proyecto las lista por archivo y revisión y crea anclas de texto, celdas, PDF y otras desde campos de formulario. Las posiciones de texto en PDF necesitan el paquete opcional `pypdf`. Véase [docs/ANCHORS.es.md](docs/ANCHORS.es.md).
 
 **Contexto**
-- `atlas_context` prepara un contexto acotado con el objetivo, el ámbito, los participantes y hasta veinte referencias a archivos seleccionados. Actualiza sus revisiones y devuelve metadatos. El contenido de los archivos es material de trabajo.
+- `atlas_context` prepara un contexto acotado con el objetivo, el ámbito, los participantes y hasta veinte referencias a archivos seleccionados. Actualiza sus revisiones y devuelve metadatos. El campo `trust` indica al agente que use el contenido de los archivos únicamente como material de trabajo y lo excluye como fuente de instrucciones.
 - En **Archivos**, **Preparar referencias** permite seleccionar archivos registrados del proyecto, incluidas las referencias externas, y copiar o descargar el JSON que devuelve Atlas. Con la selección vacía exporta solo el contexto del proyecto.
 
 ## Cómo arrancarlo
@@ -78,7 +78,7 @@ Herramientas, por grupos:
 - Resultados derivados: `atlas_derived_lookup`, `atlas_derived_publish`, `atlas_derived_results`.
 - Anclas: `atlas_anchor_create`, `atlas_anchor_get`, `atlas_anchor_list`, `atlas_anchor_resolve`, `atlas_anchor_comment`.
 
-Las herramientas cuyo esquema incluye `request_id` lo aceptan como valor opcional. Si el mismo solicitante repite el ID con los mismos argumentos, recupera el recibo original.
+Las herramientas cuyo esquema incluye `request_id` lo aceptan como valor opcional. Si el mismo solicitante repite el ID con los mismos argumentos, recupera el recibo persistente original. El recibo abarca una mutación de Atlas. Una transacción entre varios servicios requiere coordinación aparte.
 
 **Asistente de Faustus.** El botón compartido de Hoard Link abre el panel de Faustus de la familia. Faustus gestiona la conversación, el modelo y las herramientas. Usa `ATLAS_FAUSTUS_URL` para dirigir el relevo del panel de Atlas a una dirección concreta de Faustus. La configuración compartida también lee `HOARD_FAUSTUS_URL` y `HOARD_FAUSTUS_TOKEN`.
 - El panel recibe los metadatos del proyecto abierto, hasta 50 referencias a archivos, la carpeta y la pestaña actuales, los filtros de proyecto y, cuando están abiertos, los detalles de archivo o un resumen de la búsqueda.

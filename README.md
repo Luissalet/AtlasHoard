@@ -44,7 +44,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - When a new revision is registered or refreshed, Atlas re-locates every anchor and records it as intact, moved, changed or lost for that revision; anchors and comments stay pinned to the revision they were made on. The project's **Anclas / Anchors** tab lists them per file and revision and creates text, cell, PDF and other anchors from form fields. PDF text positions need the optional `pypdf` package. See [docs/ANCHORS.md](docs/ANCHORS.md).
 
 **Context**
-- `atlas_context` builds a bounded context with the project goal, scope, participants and up to twenty selected file references. It refreshes their revisions and returns metadata. File contents are working material.
+- `atlas_context` builds a bounded context with the project goal, scope, participants and up to twenty selected file references. It refreshes their revisions and returns metadata. The `trust` field tells the agent to use file contents strictly as working material and excludes them as a source of instructions.
 - In **Archivos**, **Preparar referencias** lets you select registered files from the project, including external references, and copy or download the JSON returned by Atlas. With an empty selection it exports only project context.
 
 ## How to run it
@@ -78,7 +78,7 @@ Tools, by group:
 - Derived results: `atlas_derived_lookup`, `atlas_derived_publish`, `atlas_derived_results`.
 - Anchors: `atlas_anchor_create`, `atlas_anchor_get`, `atlas_anchor_list`, `atlas_anchor_resolve`, `atlas_anchor_comment`.
 
-Tools whose schema includes `request_id` accept it as an optional value. Reusing the same ID with identical arguments returns the original receipt for that caller.
+Tools whose schema includes `request_id` accept it as an optional value. Reusing the same ID with identical arguments returns the original persistent receipt for that caller. The receipt covers one Atlas mutation. A transaction that spans multiple services requires separate coordination.
 
 **Faustus assistant.** The shared Hoard Link button opens the family's Faustus panel. Faustus runs the conversation, model and tools. Set `ATLAS_FAUSTUS_URL` to direct Atlas's panel relay to a particular Faustus endpoint. The shared configuration also reads `HOARD_FAUSTUS_URL` and `HOARD_FAUSTUS_TOKEN`.
 - The panel receives metadata for the open project, up to 50 file references, the current folder and tab, project filters and any open file details or search result summary.

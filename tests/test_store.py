@@ -246,6 +246,28 @@ def test_import_caps_staging_and_keeps_retry_available(store, tmp_path, monkeypa
     assert list(shared.iterdir()) == [Path(imported["path"])]
 
 
+@pytest.mark.parametrize("tool", ["atlas_file_register", "atlas_file_link_source", "atlas_file_resolve"])
+def test_non_import_file_inspection_keeps_oversize_status(store, tmp_path, monkeypatch, tool):
+    from atlas_hoard import store as storage
+
+    p = project(store)
+    relative = "shared/oversize.txt"
+    source = Path(p["path"]) / relative
+    args = {"project_id": p["id"], "relative_path": relative}
+    if tool == "atlas_file_resolve":
+        registered = register(store, p, relative, b"x" * 8)
+        args = {"file_id": registered["id"]}
+    elif tool == "atlas_file_link_source":
+        source = tmp_path / "oversize.txt"
+        args = {"project_id": p["id"], "source_path": str(source)}
+
+    monkeypatch.setattr(storage, "MAX_FILE_BYTES", 8)
+    source.write_bytes(b"x" * 9)
+    with pytest.raises(StoreError, match="inspection limit") as failed:
+        store.dispatch(tool, args)
+    assert failed.value.status == 400
+
+
 def test_external_sources_are_readonly_live_inputs_with_fresh_revisions(store, tmp_path):
     p = project(store)
     root_asset = register(store, p, "shared/root-source.txt", b"project root asset")

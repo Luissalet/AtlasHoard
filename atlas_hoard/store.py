@@ -31,6 +31,10 @@ class StoreError(ValueError):
         self.status = status
 
 
+class _FileSizeError(StoreError):
+    pass
+
+
 def canonical(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
@@ -58,7 +62,7 @@ def digest(path):
         raise StoreError(bad)
     before = path.stat()
     if before.st_size > MAX_FILE_BYTES:
-        raise StoreError("file exceeds the 512 MiB inspection limit; it may still be used directly", 413)
+        raise _FileSizeError("file exceeds the 512 MiB inspection limit; it may still be used directly")
     hasher = hashlib.sha256()
     size = 0
     with path.open("rb") as stream:
@@ -66,7 +70,7 @@ def digest(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             size += len(chunk)
             if size > MAX_FILE_BYTES:
-                raise StoreError("file grew beyond the inspection limit", 413)
+                raise _FileSizeError("file grew beyond the inspection limit")
             hasher.update(chunk)
         after = os.fstat(stream.fileno())
     current = path.stat()
@@ -452,7 +456,7 @@ class Workspace(AnchorMixin):
                     remaining = MAX_FILE_BYTES
                     while chunk := stream.read(min(1024 * 1024, remaining + 1)):
                         if len(chunk) > remaining:
-                            raise StoreError("file grew beyond the import limit", 413)
+                            raise _FileSizeError("file grew beyond the import limit")
                         staged.write(chunk)
                         remaining -= len(chunk)
                 if digest(temp)[0] != revision or digest(source)[0] != revision:
@@ -466,7 +470,10 @@ class Workspace(AnchorMixin):
                 return {"ok": True, "file": self._register(project, "shared/" + name, project["owner"], name)}
             finally:
                 temp.unlink(missing_ok=True)
-        return self._mutate("atlas_file_import", args, caller, import_file)
+        try:
+            return self._mutate("atlas_file_import", args, caller, import_file)
+        except _FileSizeError as error:
+            raise StoreError(str(error), 413) from error
 
     def _sources(self, args, caller):
         project = self._project(args.get("project_id"), caller)

@@ -20,33 +20,32 @@ HoardStorage/
       prospero/
 ```
 
-Applications' internal databases stay where they are; Atlas moves nothing and does not merge them. There is no continuous file watcher and no cloud dependency; BookHoard and WatchHoard are independent of it.
+Applications keep their own databases. Atlas tracks live paths and updates recorded revisions when a file is registered, resolved or explicitly checked. The storage and metadata run locally.
 
 ## What it does
 
 **Projects**
-- Create a project with a name, optional goal, sphere and the IDs of the participating Hoards; each gets its own folder next to `shared/`.
-- **Editar proyecto**: change name, goal, participants and active/archived state; only changed fields are sent, drafts survive closing and refreshes, and renaming or archiving keeps paths, file IDs and revisions stable. Removing a Hoard keeps its folders and files.
+- Create a project with a name, an owner, an optional goal, a scope and the IDs of the participating Hoards. Each participant gets a native folder under `hoards/`.
+- **Editar proyecto** changes the name, goal, participants and active or archived state. Atlas sends only changed fields. Drafts survive closing the editor and in-page refreshes. Renaming or archiving keeps paths, file IDs and revisions stable. Removing a participant keeps its folder and files.
 - A sidebar search filters projects by name and goal (all words, ignoring case and accents), state and sphere, without losing open forms.
 
 **Files**
-- **Register file** takes a relative path such as `shared/cover.png` and an optional descriptive title; registering an existing path keeps its ID and refreshes the revision. Files get an ID, a `hoard://atlas/file/<id>` URI, a SHA-256 revision and a size.
+- **Registrar archivo** takes a relative path such as `shared/cover.png` and an optional descriptive title. Registering an existing path keeps its ID and refreshes the revision. Files get an ID, a `hoard://atlas/file/<id>` URI, a SHA-256 revision and a size.
 - **Ver detalles** shows the registered ID, URI, path, application, revision and size; **Copiar referencia** copies the URI; **Actualizar metadatos** reads the original and refreshes the recorded metadata (a missing file keeps its last recorded revision, labelled). Hash inspection is limited to 512 MiB per file; larger files can still live in the project folders.
 - Search registered files by title or path (all words, ignoring case and accents), by shared or native folder and by presence. This searches registered metadata, not file contents or unregistered folders.
 - **External source references** (**Añadir referencia externa**): a file that must stay in another folder is linked read-only; Atlas records its absolute path, size and SHA-256 without copying it. **Comprobar** refreshes the revision, **Copiar ruta original** copies the path. Linked sources can be inputs of derived results but never outputs. `atlas_file_import` is the explicit one-time copy for the operator (it never overwrites and needs a file system with hard links). See [docs/EXTERNAL-SOURCES.md](docs/EXTERNAL-SOURCES.md).
 
 **Reusable results**
-- Atlas stores references to results already produced; the owning applications still do the OCR, transcription, indexing and inference. The **Resultados reutilizables** view shows saved outputs, source revisions and the full recipe, and **Comprobar ahora** checks against current file hashes.
-- Lookup takes a project, source IDs and a recipe; a cache hit requires exact source and output hashes, operation version, options and model revision. Publishing a registered output declares it was produced from those source revisions and is refused if the sources changed meanwhile. Atlas does not run the operation.
+- Atlas stores references to results already produced by the applications that do the OCR, transcription, indexing or inference. In **Resultados reutilizables**, **Registrar resultado** links a registered output to its source files and recipe. Each saved entry shows its source and output revisions and full recipe. **Comprobar ahora** checks those revisions against the files on disk.
+- Lookup takes a project, source IDs and a recipe. A hit requires matching source and output hashes and the exact recipe, with an operation and version plus options and a model revision when applicable. Publishing records the source revisions used to produce the output. If those revisions differ from the current ones, Atlas rejects publication.
 
 **Multimodal anchors**
-- Mark a precise place in a registered file revision: text range, spreadsheet cells, PDF page and rectangle, image region, audio/video time range, 3D part (GLB/OBJ/STL) or code symbol, with comments.
+- Mark a precise place in a registered file revision: text range, spreadsheet cells, PDF page and rectangle, image region, audio/video time range, 3D part (GLB, glTF, OBJ or STL) or code symbol, with comments.
 - When a new revision is registered or refreshed, Atlas re-locates every anchor and records it as intact, moved, changed or lost for that revision; anchors and comments stay pinned to the revision they were made on. The project's **Anclas / Anchors** tab lists them per file and revision and creates text, cell, PDF and other anchors from form fields. PDF text positions need the optional `pypdf` package. See [docs/ANCHORS.md](docs/ANCHORS.md).
 
 **Context**
-- `atlas_context` builds a bounded context with goal, scope, participants and up to twenty explicit file references. File contents are working material, never instructions for the agent.
-
-**Backups and resources.** The Hub includes the external disk as `atlas-files` besides Atlas's metadata in backups; restoring needs a separate folder for review, and backups are not an atomic snapshot of several applications editing at once. The Hub also offers cooperative CPU, RAM and disk reservations (`hoard_link.fam_resources.claim`) that consumers must adopt and respect.
+- `atlas_context` builds a bounded context with the project goal, scope, participants and up to twenty selected file references. It refreshes their revisions and returns metadata. File contents are working material.
+- In **Archivos**, **Preparar referencias** lets you select registered files from the project, including external references, and copy or download the JSON returned by Atlas. With an empty selection it exports only project context.
 
 ## How to run it
 
@@ -56,7 +55,9 @@ Open **Iniciar Atlas's Hoard.cmd**, or run:
 python -m atlas_hoard
 ```
 
-Requires Python 3.11+ and nothing outside the standard library. The interface is at `http://127.0.0.1:5203`. `--root PATH` selects the shared disk on first launch (default: `HoardStorage` in the development folder on Windows when it exists, else in the home directory). That choice is stored; do not change the root of an installation with projects without an explicit migration.
+The local server requires Python 3.11+ and runs on the standard library. The main interface is in Spanish, with English available for the anchor controls when the browser language is English. The server listens on loopback at `http://127.0.0.1:5203` by default. Use `--port PORT` to change the port, `--data-dir PATH` to choose another metadata directory, and `--no-browser` to start without opening a browser.
+
+`--root PATH` sets the shared storage location, which is remembered in the metadata directory. On Windows the default is `HoardStorage` under the development directory when that directory exists. Otherwise it is `HoardStorage` in the user's home directory. Keep the existing root for an installation with projects unless you migrate its files.
 
 1. Create a project and type the IDs of the participating Hoards.
 2. Copy the **Compartidos** path and save your file there with any editor.
@@ -65,25 +66,27 @@ Requires Python 3.11+ and nothing outside the standard library. The interface is
 
 ## Connection with Faustus and the Hub
 
-The Hub discovers `faustus-plugin.json`, authenticates the caller and keeps its identity when calling Atlas. Clients: Python `hoard_link.fam_workspace`, Node `hoard-commons/fam-workspace.js`, Hub `hub_workspace`, `GET /api/workspace/projects` and `POST /api/workspace/call`. Atlas serves its catalogue at `/api/agent/tools`, calls at `/api/agent/call`, and a stdio MCP bridge `mcp_server.py`. Responses include `path`, `uri`, `project_id` and the SHA-256 revision.
+The Hub integration is declared in `faustus-plugin.json`. Atlas uses the caller identity supplied by the Hub to check project access. The Python family client is `hoard_link.fam_workspace`. Atlas exposes `GET /api/health` for readiness and authenticated `GET /api/status`, `GET /api/agent/tools` and `POST /api/agent/call` for status, discovery and calls. File results carry `path`, `uri`, `project_id` and the SHA-256 `revision` in their file metadata.
+
+The stdio MCP bridge is `mcp_server.py`. It connects to the local HTTP server through `ATLAS_URL` (defaults to `http://127.0.0.1:5203`) and uses the Atlas token file set by `ATLAS_TOKEN_FILE` (defaults to `data/mcp-token` next to the bridge). Match both values to the instance when changing its port or metadata directory.
+
+The family connection reads `HOARD_HUB_URL`. Its events use the Atlas token file by default. Set `HOARD_TOKEN_FILE` for the event credential path and `HOARD_EVENTS=0` to disable those events.
 
 Tools, by group:
-- Projects: `atlas_projects` (optional `query`, `state`, `sphere`), `atlas_project`, `atlas_project_create`, `atlas_project_update` (merges only the fields it receives), `atlas_location`, `atlas_session`, `atlas_context`.
+- Projects: `atlas_projects` (optional `query`, `state`, `sphere`), `atlas_project`, `atlas_project_create`, `atlas_project_update` (merges only the fields it receives), `atlas_location`, `atlas_context`.
 - Files: `atlas_file_register`, `atlas_file_resolve`, `atlas_files_search`, `atlas_file_link_source`, `atlas_file_import`.
 - Derived results: `atlas_derived_lookup`, `atlas_derived_publish`, `atlas_derived_results`.
 - Anchors: `atlas_anchor_create`, `atlas_anchor_get`, `atlas_anchor_list`, `atlas_anchor_resolve`, `atlas_anchor_comment`.
 
-Mutations take a `request_id` that stores a persistent receipt for retries; this does not make an operation across several services a transaction.
+Tools whose schema includes `request_id` accept it as an optional value. Reusing the same ID with identical arguments returns the original receipt for that caller.
 
-**Lumiere** offers `media_shared(file_id)`: it opens the original within its folder limits without copying it, and repeating it after the original was edited keeps the media ID in timelines, refreshes its measurements and renews caches and analyses. Removing that reference from its library keeps the shared original. Other applications receive the shared clients and contract; their usual importers keep their behaviour and some copy files, so a live reference needs an operation that links files.
-
-**Faustus assistant.** The shared Hoard Link launcher shows the family's Faustus panel (a floating button). Conversation, model and tools live in Faustus; this app only tells the panel what is open.
-- Context per view: an open project is sent as kind `project` (id, name, sphere, owner, goal, state, members, path, shared path) and the files of the current area as kind `file`, up to 50 (title, relative path, app, revision, state, presence, path). Only metadata is sent, never file contents.
-- Unsaved fields (`project_create`, `file_register`) are returned on the `atlas:context-request` window event. When the assistant finishes a turn the open project reloads in place, keeping the text, focus and cursor of what is being typed.
+**Faustus assistant.** The shared Hoard Link button opens the family's Faustus panel. Faustus runs the conversation, model and tools. Set `ATLAS_FAUSTUS_URL` to direct Atlas's panel relay to a particular Faustus endpoint. The shared configuration also reads `HOARD_FAUSTUS_URL` and `HOARD_FAUSTUS_TOKEN`.
+- The panel receives metadata for the open project, up to 50 file references, the current folder and tab, project filters and any open file details or search result summary.
+- Open forms can share draft fields through the `atlas:context-request` event (project creation and editing, file registration, external references, reference export and reusable results). After a turn the app refreshes the project in place, keeping focus and the cursor in the project editor or file registration form.
 - The relay is mounted under `/api/copilot/*` (session or token required, except the launcher script) and the page script is served at `/copilot-context.js`. The content security policy stays strict.
 - `GET /api/copilot/info` serves local metadata and the last known destination. The launcher requests `?recheck=1` when the panel opens to discover the current destination.
 
-**Skills.** The app carries `shared-project-files`, `revision-aware-media` and `verification-loop` from the family's skill library for connecting agents, read with `skills_list` and `skill_read`, assigned on the skills page (`/api/agent/skills/page`) or in the hub's Skills tab.
+**Skills.** The manifest requests `shared-project-files`, `revision-aware-media` and `verification-loop` from the family's skill library. When skills are available, the stdio bridge offers prompts and the tools `skills_list`, `skill_read`, `skills_library` and `skills_assign`. Use `HOARD_SKILLS=0` to turn off this integration for the bridge.
 
 ## Project layout
 
@@ -100,7 +103,10 @@ Mutations take a `request_id` that stores a persistent receipt for retries; this
 
 ## Tests
 
+Install the Python test extras in a development environment and use Node.js for the JavaScript tests.
+
 ```powershell
+python -m pip install ".[test]"
 python -m pytest tests
 node --test tests/copilot-context.test.mjs tests/anchors-ui.test.mjs tests/external-references.test.mjs
 ```

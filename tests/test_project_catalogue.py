@@ -90,3 +90,26 @@ def test_discover_and_register_files_from_the_folder(catalogue, headless):
     })
     assert retry["files"][0]["id"] == files[0]["id"]
     assert [error["relative_path"] for error in retry["errors"]] == ["shared/vanished.txt"]
+
+
+def test_search_files_across_projects_and_open_the_exact_hit(catalogue, headless):
+    store, base, token = catalogue
+    for sphere, name in (("personal", "Paper models"), ("work", "Office models")):
+        project = store.dispatch("atlas_project_create", {"name": name, "sphere": sphere})["project"]
+        path = Path(project["shared_path"]) / "sketch.txt"
+        path.write_text("Example", encoding="utf-8")
+        store.dispatch("atlas_file_register", {
+            "project_id": project["id"], "relative_path": "shared/sketch.txt", "title": name + " sketch",
+        })
+
+    assert mcp_call(base, token, "atlas_catalogue_search", {"query": "SKETCH", "sphere": "work"})["total"] == 1
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.set_default_timeout(10000)
+    page.goto(base)
+    page.get_by_text("Find files across projects", exact=True).click()
+    page.get_by_label("Title or path").fill("sketch")
+    page.get_by_role("button", name="Search files", exact=True).click()
+    page.get_by_text("Results: 2.", exact=True).wait_for()
+    page.get_by_role("link", name="Office models sketch").click()
+    page.locator("#file-details").get_by_role("heading", name="Office models sketch").wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

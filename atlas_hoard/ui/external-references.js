@@ -198,5 +198,91 @@
     }
     panel.append(list, fileDiscovery(project, call, refresh));return panel;
   }
+
+  function installCatalogueSearch() {
+    const marker = document.getElementById("project-filter-status");
+    if (!marker) return;
+    const english = document.documentElement.lang.startsWith("en") || navigator.language.startsWith("en");
+    const tr = (es, en) => english ? en : es;
+    const section = node("details", undefined, "external-references");
+    section.append(node("summary", tr("Buscar archivos en todos los proyectos", "Find files across projects")));
+    const form = node("form", undefined, "project-filter");
+    const queryLabel = node("label", tr("Título o ruta", "Title or path"), "wide");
+    const query = node("input");
+    query.type = "search";
+    query.maxLength = 200;
+    queryLabel.append(query);
+    function options(label, values) {
+      const field = node("label", label, "wide"), select = node("select");
+      for (const [value, title] of values) {
+        const option = node("option", title);
+        option.value = value;
+        select.append(option);
+      }
+      field.append(select);
+      form.append(field);
+      return select;
+    }
+    form.append(queryLabel);
+    const sphere = options(tr("Ámbito", "Scope"), [
+      ["", tr("Todos", "All")], ["personal", tr("Personal", "Personal")],
+      ["work", tr("Trabajo", "Work")], ["freelance", tr("Autónomo", "Freelance")]
+    ]);
+    const availability = options(tr("Disponibilidad", "Availability"), [
+      ["all", tr("Todos", "All")], ["present", tr("En su ruta", "Present")], ["missing", tr("No encontrado", "Missing")]
+    ]);
+    const submit = node("button", tr("Buscar archivos", "Search files"), "wide");
+    submit.type = "submit";
+    form.append(submit);
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const hits = node("ul", undefined, "reference-list");
+    const more = node("button", tr("Cargar más", "Load more"), "quiet");
+    more.type = "button";
+    more.hidden = true;
+    section.append(form, status, hits, more);
+    marker.after(section);
+    let offset = 0, filters;
+
+    async function search(replace) {
+      if (replace) {
+        offset = 0;
+        filters = {query:query.value, sphere:sphere.value, availability:availability.value};
+        hits.replaceChildren();
+      }
+      submit.disabled = more.disabled = true;
+      status.textContent = tr("Buscando archivos…", "Looking for files…");
+      hits.setAttribute("aria-busy", "true");
+      try {
+        const result = await call("catalogue_search", {...filters, offset});
+        for (const file of result.files) {
+          const row = node("li");
+          const link = node("a", file.title, "path");
+          link.href = "/?file=" + encodeURIComponent(file.id);
+          row.append(link, node("p", file.project, "muted"));
+          if (!file.exists) row.append(node("small", tr("No encontrado en disco", "Missing from disk")));
+          hits.append(row);
+        }
+        offset += result.files.length;
+        more.hidden = !result.has_more;
+        status.textContent = result.total
+          ? tr(`Resultados: ${result.total}.`, `Results: ${result.total}.`)
+          : tr("No hay archivos que coincidan.", "No files match.");
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        hits.removeAttribute("aria-busy");
+        submit.disabled = more.disabled = false;
+      }
+    }
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      more.hidden = true;
+      search(true);
+    });
+    more.addEventListener("click", () => search(false));
+  }
+
+  document.addEventListener?.("DOMContentLoaded", installCatalogueSearch);
   root.atlasExternalReferences={create,snapshot};
 })(typeof globalThis!=="undefined"?globalThis:this);

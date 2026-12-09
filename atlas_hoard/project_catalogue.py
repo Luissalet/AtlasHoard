@@ -3,7 +3,7 @@
 from pathlib import Path
 import os
 
-from .store import StoreError, Workspace
+from .store import StoreError, Workspace, search_text, text
 
 
 class CatalogueWorkspace(Workspace):
@@ -11,6 +11,7 @@ class CatalogueWorkspace(Workspace):
         handlers = {
             "atlas_files_discover": self.discover_files,
             "atlas_files_register_batch": self.register_files,
+            "atlas_catalogue_search": self.search_catalogue,
         }
         if tool not in handlers:
             return super().dispatch(tool, args, caller)
@@ -62,3 +63,39 @@ class CatalogueWorkspace(Workspace):
             except (StoreError, OSError) as exc:
                 errors.append({"relative_path": path, "error": str(exc)})
         return {"ok": True, "files": files, "errors": errors}
+
+    def search_catalogue(self, args, caller):
+        query = text(args.get("query", ""), "query")
+        terms = search_text(query).split()
+        availability = args.get("availability", "all")
+        if availability not in ("all", "present", "missing"):
+            raise StoreError("availability must be all, present or missing")
+        offset = args.get("offset", 0)
+        if type(offset) is not int or offset < 0:
+            raise StoreError("offset must be a nonnegative integer")
+        limit = 20
+        results, total = [], 0
+        with self._lock:
+            projects = super().dispatch("atlas_projects", {"sphere": args.get("sphere")}, caller)
+            for project in projects["projects"]:
+                rows = self.db.execute(
+                    "SELECT * FROM files WHERE project_id=? ORDER BY title COLLATE NOCASE, id",
+                    (project["id"],),
+                )
+                for row in rows:
+                    haystack = search_text(" ".join((row["title"], row["external_path"] or row["relative_path"])))
+                    if not all(term in haystack for term in terms):
+                        continue
+                    in_page = offset <= total < offset + limit
+                    if availability != "all" or in_page:
+                        file = self._file_view(row, project)
+                        if availability != "all" and file["exists"] != (availability == "present"):
+                            continue
+                        if in_page:
+                            results.append({
+                                "id": file["id"], "uri": file["uri"], "title": file["title"],
+                                "exists": file["exists"], "project_id": project["id"],
+                                "project": project["name"], "sphere": project["sphere"],
+                            })
+                    total += 1
+        return {"ok": True, "files": results, "total": total, "has_more": offset + limit < total}

@@ -9,6 +9,10 @@ transformaciones y no modifica los originales.
 
 tlas_files_discover devuelve las rutas relativas sin registrar de la carpeta compartida o nativa elegida. tlas_files_register_batch recibe esas rutas y devuelve los archivos registrados y los errores por archivo. Repetir una ruta conserva el identificador original. Las dos herramientas están disponibles por API y MCP.
 
+## Búsqueda entre proyectos
+
+tlas_catalogue_search busca archivos registrados por título o ruta entre los proyectos accesibles. Acepta filtros de ámbito y presencia en disco. Devuelve 20 fichas por página con la URI de cada archivo. Pasa offset para avanzar.
+
 ## Anclas multimodales
 
 Un ancla es un identificador estable que apunta a un lugar exacto de una revisión

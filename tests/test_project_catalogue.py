@@ -709,3 +709,27 @@ def test_publish_file_dependency_to_central_memory(catalogue, headless, monkeypa
     assert published[0] == published[1]
     assert published[0]["rel"] == "derived_from"
     assert published[0]["scope"] == {"sphere": "work", "project": project["id"]}
+
+
+def test_pinned_project_reopens_from_the_sidebar(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    store.dispatch("atlas_project_create", {"name": "Example library"})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_role("button", name="Pin project", exact=True).click()
+    page.get_by_text("Project pinned.", exact=True).wait_for()
+    expected = {"id": project["id"], "name": "Example inventory", "uri": "hoard://atlas/project/" + project["id"]}
+    assert mcp_call(base, token, "atlas_project_pins", {})["projects"] == [expected]
+
+    page.set_viewport_size({"width": 1360, "height": 900})
+    page.goto(base)
+    pinned = page.get_by_role("navigation", name="Pinned projects", exact=True)
+    pinned.get_by_role("link", name="Example inventory", exact=True).click()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#project-title").get_by_role("heading", name="Example inventory", exact=True).wait_for()
+    page.get_by_role("button", name="Unpin project", exact=True).click()
+    pinned.wait_for(state="hidden")
+    assert mcp_call(base, token, "atlas_project_pins", {})["projects"] == []

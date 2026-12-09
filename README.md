@@ -29,6 +29,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Editar proyecto** changes the name, goal, participants and active or archived state. Atlas sends only changed fields. Drafts survive closing the editor and in-page refreshes. Renaming or archiving keeps paths, file IDs and revisions stable. Removing a participant keeps its folder and files.
 - A sidebar search filters projects by name and goal (all words, ignoring case and accents), state and sphere, without losing open forms.
 
+- **Pinned projects** keeps direct links to projects in the sidebar. Pin or unpin the current project from its Files view.
 - **Recently opened** keeps direct links to projects and file cards in the same browser.
 - **Project items to review** lists missing registered files and reusable outputs affected by a missing file or a changed recorded revision. Open the corresponding file card from the report.
 - **Project shortcuts** in the Files view jump to batch registration, family search, central memory, external sources and study cards.

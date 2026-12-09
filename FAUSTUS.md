@@ -35,6 +35,10 @@ transformaciones y no modifica los originales.
 
 La lista **Abiertos recientemente** conserva las direcciones de proyectos y fichas de archivo en el navegador. En la vista Archivos, los accesos junto al título llevan a las herramientas del proyecto y sitúan el foco en el primer control de la acción.
 
+## Proyectos fijados
+
+`atlas_project_pins` lista los proyectos fijados con su dirección de Atlas. `atlas_project_pin_set` fija un proyecto y lo quita si recibe `pinned: false`. La vista Archivos muestra el control junto al título y la barra lateral conserva el acceso directo.
+
 ## Pendientes del proyecto
 
 `atlas_project_attention` devuelve archivos ausentes y resultados reutilizables afectados por archivos ausentes o por diferencias entre las revisiones guardadas y las registradas. Las entradas incluyen la URI de las fichas. Para volver a calcular los hashes de un resultado se usa `atlas_derived_lookup`.

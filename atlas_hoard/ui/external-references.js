@@ -443,7 +443,70 @@
     });
   }
 
-  function attachProjectShortcuts(destinations) {
+  let pinnedProjects = null, projectPinsList, projectPinControl;
+
+  function showProjectPins() {
+    if (projectPinsList) {
+      projectPinsList.replaceChildren();
+      for (const project of pinnedProjects || []) {
+        const row = node("p");
+        const link = node("a", project.name);
+        link.href = "/?project=" + encodeURIComponent(project.id);
+        row.append(link);
+        projectPinsList.append(row);
+      }
+      projectPinsList.parentElement.hidden = !pinnedProjects?.length;
+    }
+    if (projectPinControl) {
+      const {id, button} = projectPinControl;
+      const pinned = pinnedProjects?.some(project => project.id === id);
+      button.textContent = pinned ? tr("Quitar de fijados", "Unpin project") : tr("Fijar proyecto", "Pin project");
+      button.disabled = pinnedProjects === null;
+    }
+  }
+
+  async function installProjectPins() {
+    const marker = document.getElementById("project-filter-form") || document.getElementById("projects");
+    if (!marker) return;
+    const nav = node("nav", undefined, "external-references");
+    nav.lang = tr("es", "en");
+    nav.setAttribute("aria-label", tr("Proyectos fijados", "Pinned projects"));
+    nav.hidden = true;
+    projectPinsList = node("div");
+    nav.append(node("h3", tr("Proyectos fijados", "Pinned projects")), projectPinsList);
+    marker.before(nav);
+    try {
+      const result = await call("projects", {include_pins:true});
+      pinnedProjects = result.pinned_projects || [];
+    } catch {
+      pinnedProjects = [];
+    }
+    showProjectPins();
+  }
+
+  function projectPinButton(project) {
+    const button = node("button", undefined, "quiet");
+    button.type = "button";
+    projectPinControl = {id:project.id, button};
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      const pinned = pinnedProjects.some(item => item.id === project.id);
+      try {
+        const result = await call("project_pin_set", {project_id:project.id, pinned:!pinned});
+        pinnedProjects = result.projects;
+        message(pinned ? tr("Proyecto retirado de fijados.", "Project unpinned.") :
+          tr("Proyecto fijado.", "Project pinned."));
+      } catch (error) {
+        message(error.message, true);
+      } finally {
+        showProjectPins();
+      }
+    });
+    showProjectPins();
+    return button;
+  }
+
+  function attachProjectShortcuts(project, destinations) {
     const heading = document.getElementById?.("project-title");
     if (!heading) return;
     const nav = node("nav", undefined, "reference-actions");
@@ -460,6 +523,7 @@
       });
       nav.append(shortcut);
     }
+    nav.append(projectPinButton(project));
     heading.append(nav);
   }
 
@@ -623,7 +687,7 @@
     const memory = centralMemory(view, call);
     const cards = studyCard(view, call);
     panel.append(list, upload, discovery, links, memory, cards);
-    attachProjectShortcuts([
+    attachProjectShortcuts(project, [
       [tr("Subir archivos", "Upload files"), upload, 'input[type="file"]'],
       [tr("Registro en lote", "Batch registration"), discovery, "select"],
       [tr("Buscar en la familia", "Search across the family"), links, 'input[type="search"]'],
@@ -1259,6 +1323,7 @@
   }
 
   document.addEventListener?.("hoard-related-state", offerToSaveRelated);
+  document.addEventListener?.("DOMContentLoaded", installProjectPins);
   document.addEventListener?.("DOMContentLoaded", installRecentItems);
   document.addEventListener?.("DOMContentLoaded", installCatalogueSearch);
   root.atlasExternalReferences={create,snapshot};

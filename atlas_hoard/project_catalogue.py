@@ -27,6 +27,8 @@ class CatalogueWorkspace(Workspace):
                 id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
                 name TEXT NOT NULL, relative_path TEXT NOT NULL, size INTEGER NOT NULL,
                 file_id TEXT REFERENCES files(id))""")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS project_pins (
+                project_id TEXT PRIMARY KEY REFERENCES projects(id))""")
 
     def dispatch(self, tool, args=None, caller="hub"):
         handlers = {
@@ -42,6 +44,8 @@ class CatalogueWorkspace(Workspace):
             "atlas_catalogue_pin": self.catalogue_pin,
             "atlas_catalogue_unpin": self.catalogue_unpin,
             "atlas_project_attention": self.project_attention,
+            "atlas_project_pins": self.project_pins,
+            "atlas_project_pin_set": self.project_pin_set,
             "atlas_family_references": self.family_references,
             "atlas_family_search": self.family_search,
             "atlas_family_reference_save": self.family_reference_save,
@@ -366,6 +370,38 @@ class CatalogueWorkspace(Workspace):
         with self._lock, self.db:
             deleted = self.db.execute("DELETE FROM catalogue_pins WHERE id=?", (args.get("id"),))
             return {"ok": True, "removed": bool(deleted.rowcount)}
+
+    def project_list(self, args, caller):
+        result = super().project_list(args, caller)
+        if args.get("include_pins"):
+            result["pinned_projects"] = self._pinned_projects(result["projects"])
+        return result
+
+    def _pinned_projects(self, projects):
+        by_id = {project["id"]: project for project in projects}
+        rows = self.db.execute("SELECT project_id FROM project_pins ORDER BY rowid DESC")
+        pins = []
+        for row in rows:
+            project_id = row["project_id"]
+            if project_id in by_id:
+                pins.append({"id": project_id, "name": by_id[project_id]["name"],
+                             "uri": f"hoard://atlas/project/{project_id}"})
+        return pins
+
+    def project_pins(self, args, caller):
+        with self._lock:
+            projects = super().project_list({}, app_id(caller))["projects"]
+            return {"ok": True, "projects": self._pinned_projects(projects)}
+
+    def project_pin_set(self, args, caller):
+        caller = app_id(caller)
+        with self._lock, self.db:
+            project = self._project(args.get("project_id"), caller)
+            if args.get("pinned", True):
+                self.db.execute("INSERT OR IGNORE INTO project_pins VALUES (?)", (project["id"],))
+            else:
+                self.db.execute("DELETE FROM project_pins WHERE project_id=?", (project["id"],))
+        return self.project_pins({}, caller)
 
     def project_attention(self, args, caller):
         with self._lock:

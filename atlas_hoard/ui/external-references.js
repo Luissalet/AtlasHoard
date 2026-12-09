@@ -27,6 +27,7 @@
     const state = discoveries.get(project.id) || {folder:"shared", paths:[], selected:new Set(), status:"", busy:false};
     discoveries.set(project.id, state);
     const section = node("section", undefined, "external-references");
+    section.lang = tr("es", "en");
     const heading = node("h3", tr("Registrar archivos de una carpeta", "Register files from a folder"));
     const label = node("label", tr("Carpeta", "Folder"));
     const folder = node("select");
@@ -221,6 +222,7 @@
   function familyReferences(project, call) {
     const project_id = project.id;
     const details = node("details", undefined, "external-references");
+    details.lang = tr("es", "en");
     details.append(node("summary", tr("Enlaces guardados de la familia", "Saved family links")));
     const form = node("form");
     function field(name, label) {
@@ -305,6 +307,7 @@
 
   function centralMemory(view, call) {
     const details = node("details", undefined, "external-references");
+    details.lang = tr("es", "en");
     details.append(node("summary", tr("Memoria central", "Central memory")));
     const label = node("label", tr("Elemento que se va a compartir", "Item to share"));
     const select = node("select");
@@ -375,6 +378,7 @@
 
   function studyCard(view, call) {
     const details = node("details", undefined, "external-references");
+    details.lang = tr("es", "en");
     details.append(node("summary", tr("Crear una tarjeta de estudio", "Create a study card")));
     const form = node("form", undefined, "derived-form");
     function field(tag, label, initial = "") {
@@ -433,6 +437,7 @@
     const marker = document.getElementById("project-filter-status");
     if (!marker) return;
     const section = node("details", undefined, "external-references");
+    section.lang = tr("es", "en");
     section.append(node("summary", tr("Buscar archivos en todos los proyectos", "Find files across projects")));
     const form = node("form", undefined, "project-filter");
     const queryLabel = node("label", tr("Título o ruta", "Title or path"), "wide");
@@ -440,15 +445,18 @@
     query.type = "search";
     query.maxLength = 200;
     queryLabel.append(query);
+    const filtersPanel = node("details", undefined, "wide");
+    filtersPanel.append(node("summary", tr("Filtros", "Filters")));
     function options(label, values) {
       const field = node("label", label, "wide"), select = node("select");
+      select.setAttribute("aria-label", label);
       for (const [value, title] of values) {
         const option = node("option", title);
         option.value = value;
         select.append(option);
       }
       field.append(select);
-      form.append(field);
+      filtersPanel.append(field);
       return select;
     }
     form.append(queryLabel);
@@ -461,7 +469,7 @@
     ]);
     const submit = node("button", tr("Buscar archivos", "Search files"), "wide");
     submit.type = "submit";
-    form.append(submit);
+    form.append(submit, filtersPanel);
     const status = node("p", undefined, "reference-feedback");
     status.setAttribute("role", "status");
     const hits = node("ul", undefined, "reference-list");
@@ -536,6 +544,7 @@
       recentItems = [];
     }
     recentPanel = node("details", undefined, "external-references");
+    recentPanel.lang = tr("es", "en");
     recentList = node("ul", undefined, "reference-list");
     recentPanel.append(node("summary", tr("Abiertos recientemente", "Recently opened")), recentList);
     marker.after(recentPanel);

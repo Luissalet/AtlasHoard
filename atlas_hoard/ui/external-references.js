@@ -1304,13 +1304,41 @@
       filter.append(option);
     }
     label.append(filter);
-    controls.append(label);
+    const share = node("div", undefined, "wide");
+    const shareFeedback = node("p", undefined, "reference-feedback");
+    shareFeedback.setAttribute("role", "status");
+    controls.append(label, share, shareFeedback);
     const status = node("p", undefined, "reference-feedback");
     status.setAttribute("role", "status");
     const content = node("div");
     panel.append(summary, controls, status, content);
     heading.append(panel);
     let report, loading = false;
+    const search = new URLSearchParams(globalThis.location?.search || "");
+    const arrival = search.get("project") === projectId && search.has("handoffs");
+    if (arrival && [...filter.options].some(option => option.value === search.get("handoffs"))) {
+      filter.value = search.get("handoffs");
+    }
+
+    function showShareLink() {
+      if (!globalThis.location?.href) return;
+      const link = new URL(globalThis.location.pathname, globalThis.location.href);
+      link.searchParams.set("project", projectId);
+      link.searchParams.set("handoffs", filter.value);
+      share.replaceChildren(copyAddressButton(link.href, shareFeedback,
+        tr("Copiar enlace de intercambios", "Copy handoffs link")));
+    }
+
+    function rememberFilter() {
+      if (!globalThis.location?.href) return;
+      const current = new URL(globalThis.location.href);
+      if (["file", "anchor", "result", "catalogue"].some(key => current.searchParams.has(key))) return;
+      current.searchParams.set("project", projectId);
+      current.searchParams.set("handoffs", filter.value);
+      globalThis.history?.replaceState(globalThis.history.state, "", current);
+    }
+
+    showShareLink();
 
     function section(title, rows) {
       if (!rows.length) return;
@@ -1355,8 +1383,23 @@
       }
     }
 
-    filter.addEventListener("change", show);
-    panel.addEventListener("toggle", () => { if (panel.open) load(); });
+    filter.addEventListener("change", () => {
+      rememberFilter();
+      showShareLink();
+      shareFeedback.textContent = "";
+      show();
+    });
+    let focusOnArrival = arrival;
+    panel.addEventListener("toggle", async () => {
+      if (!panel.open) return;
+      await load();
+      if (focusOnArrival && panel.open && panel.isConnected) {
+        filter.focus({preventScroll:true});
+        panel.scrollIntoView({block:"nearest"});
+        focusOnArrival = false;
+      }
+    });
+    if (arrival) panel.open = true;
   }
 
   function attachProjectAttention(projectId, call) {

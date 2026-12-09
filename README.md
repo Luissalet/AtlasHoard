@@ -42,7 +42,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Download original** saves the registered file to your device from the search result or the file card.
 - **Image preview** displays a browser-supported image from its search result or file card. The image loads when the preview opens.
 - **Download selection as ZIP** uses the files selected under **Prepare references**. The archive includes the available originals and a manifest with fingerprints and missing files.
-- **Project handoffs** brings together the project's sent and received items. Filter to unconfirmed sends, resume them from the project and open the exact file revision or receiving app.
+- **Project handoffs** brings together the project's sent and received items. Filter to unconfirmed sends, resume them from the project and open the exact file revision or receiving app. **Copy handoffs link** opens that project with the chosen filter.
 - **Family handoffs** shows pending, unconfirmed and completed sends from the file. Check or resume the same request after returning to the card, and open the confirmed result.
 - **Deliveries from other apps** shows the source and confirmed fingerprint of each received file. A family app can confirm an already uploaded file and recover the same receipt. Design table receipts also show the exact design revision, its link and the column names.
 - **Revisions and their outputs** shows the observed file fingerprints, the results built from the selected revision, and a download when its bytes are still available. **Keep revision** saves those bytes in Atlas storage so the exact download survives edits to the original. **Copy revision link** opens the selected fingerprint and its outputs directly in Atlas.

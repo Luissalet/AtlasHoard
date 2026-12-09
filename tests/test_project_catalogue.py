@@ -1599,3 +1599,44 @@ def test_download_the_reference_selection_as_a_zip_with_an_exact_manifest(catalo
     assert manifest["files"][2]["state"] == "missing"
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()
+
+
+def test_project_handoff_filter_opens_and_survives_reload_from_its_link(catalogue, headless, monkeypatch):
+    store, base, _ = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.csv"
+    path.write_bytes(b"item,quantity\nblue,2\n")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.csv",
+    })["file"]
+
+    def pending(app, tool, args, **opts):
+        assert (app, tool) == ("nightingale", "dataset_from_revision")
+        return {"ok": True, "result": {"status": "pending", "request_id": args["request_id"], "job_id": "example"}}
+
+    monkeypatch.setattr(family, "call", pending)
+    store.dispatch("atlas_file_dataset_send_revision", {
+        "file_id": file["id"], "revision": file["revision"], "row_key": "item",
+        "columns": [{"name": "item", "type": "text"}, {"name": "quantity", "type": "integer"}],
+    })
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    address = base + "/?project=" + project["id"]
+    page.goto(address + "&handoffs=pending")
+    panel = page.get_by_text("Project handoffs", exact=True).locator("..")
+    selector = panel.get_by_role("combobox", name="Show handoffs")
+    panel.get_by_text("Awaiting confirmation.", exact=True).wait_for()
+    assert selector.input_value() == "pending"
+    selector.select_option("incoming")
+    panel.get_by_text("No handoffs match.", exact=True).wait_for()
+    assert page.url == address + "&handoffs=incoming"
+
+    panel.get_by_role("button", name="Copy handoffs link").click()
+    panel.get_by_text("Address copied.", exact=True).wait_for()
+    assert page.evaluate("navigator.clipboard.readText()") == page.url
+    page.reload()
+    panel.get_by_text("No handoffs match.", exact=True).wait_for()
+    assert selector.input_value() == "incoming"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()

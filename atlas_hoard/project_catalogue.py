@@ -85,6 +85,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
             "atlas_catalogue_pin": self.catalogue_pin,
             "atlas_catalogue_unpin": self.catalogue_unpin,
             "atlas_project_attention": self.project_attention,
+            "atlas_project_handoffs": self.project_handoffs,
             "atlas_project_pins": self.project_pins,
             "atlas_project_pin_set": self.project_pin_set,
             "atlas_family_references": self.family_references,
@@ -615,6 +616,32 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
             else:
                 self.db.execute("DELETE FROM project_pins WHERE project_id=?", (project["id"],))
         return self.project_pins({}, caller)
+
+    def project_handoffs(self, args, caller):
+        def file_link(row, revision):
+            file_id = row["file_id"]
+            return {"id": file_id, "title": row["file_title"], "uri": f"hoard://atlas/file/{file_id}",
+                    "view_url": self._revision_view_url(file_id, revision)}
+
+        with self._lock:
+            project = self._project(args.get("project_id"), app_id(caller))
+            received = self.db.execute(
+                """SELECT d.file_id, d.receipt, f.title AS file_title
+                   FROM file_deliveries AS d JOIN files AS f ON f.id=d.file_id
+                   WHERE d.project_id=? ORDER BY d.rowid DESC""", (project["id"],),
+            )
+            incoming = []
+            for row in received:
+                receipt = json.loads(row["receipt"])
+                incoming.append({"file": file_link(row, receipt["result"]["revision"]), "receipt": receipt})
+            sent = self.db.execute(
+                """SELECT d.*, f.title AS file_title
+                   FROM outgoing_deliveries AS d JOIN files AS f ON f.id=d.file_id
+                   WHERE f.project_id=? ORDER BY d.rowid DESC""", (project["id"],),
+            )
+            outgoing = [{**self._outgoing_view(row, row["file_title"]), "file": file_link(row, row["revision"])}
+                        for row in sent]
+            return {"ok": True, "incoming": incoming, "outgoing": outgoing}
 
     def project_attention(self, args, caller):
         with self._lock:

@@ -1001,6 +1001,47 @@
     return details;
   }
 
+  function handoffFileLink(file) {
+    const link = node("a", tr(`Abrir archivo · ${file.title}`, `Open file · ${file.title}`));
+    link.href = file.view_url;
+    return link;
+  }
+
+  function outgoingDeliveryRow(delivery, call, status, refresh) {
+    const receipt = delivery.receipt;
+    const row = node("li");
+    const target = delivery.app === "hypatia" ? "Hypatia" : "Nightingale";
+    const messages = {
+      done:tr("Envío confirmado.", "Handoff confirmed."),
+      pending:tr("Pendiente de confirmación.", "Awaiting confirmation."),
+      failed:tr("El destino comunicó un fallo.", "The destination reported a failure."),
+    };
+    row.append(node("p", delivery.title + " · " + target),
+      node("p", delivery.revision, "path"),
+      node("p", messages[receipt.status] || tr("El destino no ha confirmado el envío.",
+        "The destination did not confirm the handoff."), "muted"));
+    if (delivery.file) row.append(handoffFileLink(delivery.file));
+    if (receipt.status === "done") {
+      row.append(handoffLink(receipt, tr("Abrir resultado del envío", "Open handoff result")));
+    } else {
+      const resume = node("button", tr("Consultar o retomar envío", "Check or resume handoff"), "quiet");
+      resume.type = "button";
+      resume.addEventListener("click", async () => {
+        resume.disabled = true;
+        status.textContent = tr("Consultando al destino…", "Checking with the destination…");
+        try {
+          await call("file_delivery_resume", {request_id:receipt.request_id});
+          await refresh();
+        } catch {
+          resume.disabled = false;
+          status.textContent = tr("No se pudo retomar el envío.", "Could not resume the handoff.");
+        }
+      });
+      row.append(resume);
+    }
+    return row;
+  }
+
   function fileOutgoingDeliveries(file, call) {
     const details = node("details", undefined, "external-references");
     details.lang = tr("es", "en");
@@ -1015,38 +1056,10 @@
       try {
         const {deliveries} = await call("file_outgoing_deliveries", {file_id:file.id});
         for (const delivery of deliveries) {
-          const receipt = delivery.receipt;
-          const row = node("li");
-          const target = delivery.app === "hypatia" ? "Hypatia" : "Nightingale";
-          const messages = {
-            done:tr("Envío confirmado.", "Handoff confirmed."),
-            pending:tr("Pendiente de confirmación.", "Awaiting confirmation."),
-            failed:tr("El destino comunicó un fallo.", "The destination reported a failure."),
-          };
-          row.append(node("p", delivery.title + " · " + target),
-            node("p", delivery.revision, "path"),
-            node("p", messages[receipt.status] || tr("El destino no ha confirmado el envío.",
-              "The destination did not confirm the handoff."), "muted"));
-          if (receipt.status === "done") {
-            row.append(handoffLink(receipt, tr("Abrir resultado del envío", "Open handoff result")));
-          } else {
-            const resume = node("button", tr("Consultar o retomar envío", "Check or resume handoff"), "quiet");
-            resume.type = "button";
-            resume.addEventListener("click", async () => {
-              resume.disabled = true;
-              status.textContent = tr("Consultando al destino…", "Checking with the destination…");
-              try {
-                await call("file_delivery_resume", {request_id:receipt.request_id});
-                await read();
-                details.querySelector("summary").focus();
-              } catch {
-                resume.disabled = false;
-                status.textContent = tr("No se pudo retomar el envío.", "Could not resume the handoff.");
-              }
-            });
-            row.append(resume);
-          }
-          list.append(row);
+          list.append(outgoingDeliveryRow(delivery, call, status, async () => {
+            await read();
+            details.querySelector("summary").focus();
+          }));
         }
         status.textContent = deliveries.length ? "" : tr("El archivo aún no tiene envíos.", "The file has no handoffs yet.");
       } catch {
@@ -1225,6 +1238,81 @@
     heading.append(nav);
   }
 
+  function attachProjectHandoffs(projectId, call) {
+    const heading = document.getElementById?.("project-title");
+    if (!heading) return;
+    const panel = node("details", undefined, "external-references");
+    panel.lang = tr("es", "en");
+    const summary = node("summary", tr("Intercambios del proyecto", "Project handoffs"));
+    const controls = node("div", undefined, "project-filter");
+    const label = node("label", tr("Mostrar intercambios", "Show handoffs"), "wide");
+    const filter = node("select");
+    filter.setAttribute("aria-label", tr("Mostrar intercambios", "Show handoffs"));
+    for (const [value, text] of [
+      ["all", tr("Todos", "All")],
+      ["pending", tr("Envíos sin confirmar", "Unconfirmed sends")],
+      ["incoming", tr("Recepciones", "Received")],
+    ]) {
+      const option = node("option", text);
+      option.value = value;
+      filter.append(option);
+    }
+    label.append(filter);
+    controls.append(label);
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const content = node("div");
+    panel.append(summary, controls, status, content);
+    heading.append(panel);
+    let report, loading = false;
+
+    function section(title, rows) {
+      if (!rows.length) return;
+      const list = node("ul", undefined, "reference-list");
+      list.append(...rows);
+      content.append(node("h3", title), list);
+    }
+
+    function show() {
+      if (!report || loading) return;
+      content.replaceChildren();
+      const incoming = filter.value !== "pending" ? report.incoming : [];
+      const outgoing = filter.value === "incoming" ? [] : report.outgoing.filter(item =>
+        filter.value !== "pending" || item.receipt.status !== "done");
+      section(tr("Recepciones", "Received"), incoming.map(item => {
+        const row = node("li");
+        const origin = node("a", tr("Abrir origen de la entrega", "Open delivery source"));
+        origin.href = familyAddress(item.receipt.details.origin);
+        row.append(node("p", item.receipt.details.label), handoffFileLink(item.file), origin);
+        return row;
+      }));
+      section(tr("Envíos", "Sent"), outgoing.map(item => outgoingDeliveryRow(item, call, status, async () => {
+        await load();
+        filter.focus();
+      })));
+      status.textContent = incoming.length || outgoing.length ? "" :
+        tr("No hay intercambios que coincidan.", "No handoffs match.");
+    }
+
+    async function load() {
+      loading = true;
+      status.textContent = tr("Consultando intercambios…", "Looking up handoffs…");
+      content.replaceChildren();
+      try {
+        report = await call("project_handoffs", {project_id:projectId});
+      } catch {
+        report = null;
+        status.textContent = tr("No se pudieron leer los intercambios.", "Could not read the handoffs.");
+      } finally {
+        loading = false;
+        show();
+      }
+    }
+
+    filter.addEventListener("change", show);
+    panel.addEventListener("toggle", () => { if (panel.open) load(); });
+  }
+
   function attachProjectAttention(projectId, call) {
     const heading = document.getElementById?.("project-title");
     if (!heading) return;
@@ -1394,6 +1482,7 @@
       [tr("Tarjeta de estudio", "Study card"), cards, "input"],
     ]);
     attachProjectAttention(project.id, call);
+    attachProjectHandoffs(project.id, call);
     return panel;
   }
 

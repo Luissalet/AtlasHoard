@@ -36,17 +36,18 @@ class OutgoingDeliveries:
     def _outgoing_row(self, request_id):
         return self.db.execute("SELECT * FROM outgoing_deliveries WHERE request_id=?", (request_id,)).fetchone()
 
+    @staticmethod
+    def _outgoing_view(row, title):
+        return {"app": HANDOFF_APPS[row["operation"]], "title": row["title"] or title,
+                "revision": row["revision"], "receipt": json.loads(row["receipt"])}
+
     def file_outgoing_deliveries(self, args, caller):
         with self._lock:
             file, _ = self._file(args.get("file_id"), app_id(caller))
             rows = self.db.execute(
                 "SELECT * FROM outgoing_deliveries WHERE file_id=? ORDER BY rowid DESC", (file["id"],),
             )
-            return {"ok": True, "deliveries": [
-                {"app": HANDOFF_APPS[row["operation"]], "title": row["title"] or file["title"],
-                 "revision": row["revision"], "receipt": json.loads(row["receipt"])}
-                for row in rows
-            ]}
+            return {"ok": True, "deliveries": [self._outgoing_view(row, file["title"]) for row in rows]}
 
     def file_delivery_resume(self, args, caller):
         with self._lock:

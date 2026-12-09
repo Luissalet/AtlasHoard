@@ -21,6 +21,8 @@ transformaciones y no modifica los originales.
 
 ## Vista previa de texto
 
+`atlas_project_handoffs` devuelve los envíos y recepciones del proyecto, con sus recibos y enlaces a las revisiones registradas. La vista del proyecto permite retomar un envío con la misma operación disponible en la ficha.
+
 `atlas_file_outgoing_deliveries` lista los envíos de un archivo. `atlas_file_delivery_resume` consulta `family_delivery_get` en el destino y, si hace falta, repite el sobre guardado con el mismo identificador. Los resultados confirmados quedan en la ficha y en las referencias del proyecto.
 
 `register_work_file` recibe el sobre de entrega v1 con `payload.upload_id`, `mime`, `sha256`, `size_bytes` y `label`. Recupera la ficha del archivo subido al proyecto, coteja sus bytes y devuelve la URI y la revisión confirmada. `family_delivery_get` recupera el recibo por `request_id`. La ficha muestra las entregas y abre el origen con su localizador mediante `atlas_file_deliveries`.

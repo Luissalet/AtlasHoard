@@ -1392,3 +1392,70 @@ def test_create_and_open_a_working_copy_from_an_exact_revision(catalogue, headle
     page.get_by_role("link", name="Open working copy · synthetic - r1.csv").wait_for()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()
+
+
+def test_project_handoffs_open_file_revisions_and_resume_pending_sends(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    folder = Path(project["shared_path"])
+    for filename in ("outgoing.csv", "received.csv"):
+        (folder / filename).write_bytes(b"item,quantity\nblue,2\n")
+    sent = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/outgoing.csv",
+    })["file"]
+    received = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/received.csv",
+    })["file"]
+    destination = {"uri": "hoard://nightingale/dataset/31", "locator": "row:blue", "revision": "confirmed"}
+    origin = {"uri": "hoard://shannon/design/example", "revision": "1"}
+    calls = []
+
+    def remote(app, tool, args, **opts):
+        assert app == "nightingale"
+        calls.append(tool)
+        receipt = {"request_id": args["request_id"]}
+        if tool == "dataset_from_revision":
+            receipt.update(status="pending", job_id="example")
+        else:
+            assert tool == "family_delivery_get"
+            receipt.update(status="done", result=destination)
+        return {"ok": True, "result": receipt}
+
+    monkeypatch.setattr(family, "call", remote)
+    store.dispatch("atlas_file_dataset_send_revision", {
+        "file_id": sent["id"], "revision": sent["revision"], "row_key": "item",
+        "columns": [{"name": "item", "type": "text"}, {"name": "quantity", "type": "integer"}],
+    })
+    store.dispatch("register_design_table", {
+        "v": 1, "request_id": "project-fixture", "flow_id": "example", "origin": origin,
+        "project": {"uri": f"hoard://atlas/project/{project['id']}", "revision": "1"}, "scope": {"sphere": "personal"},
+        "payload": {"design": origin, "columns": [], "table": {
+            "file": {"uri": received["uri"], "revision": received["revision"]}, "mime": "text/csv",
+            "sha256": received["revision"].removeprefix("sha256:"), "size_bytes": received["size"],
+        }},
+    })
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?project=" + project["id"])
+    summary = page.get_by_text("Project handoffs", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    panel.get_by_role("link", name="Open delivery source").wait_for()
+    panel.get_by_label("Show handoffs", exact=True).select_option("pending")
+    panel.get_by_role("link", name="Open file · outgoing.csv").wait_for()
+    assert not panel.get_by_role("link", name="Open file · received.csv").count()
+    panel.get_by_role("button", name="Check or resume handoff").click()
+    panel.get_by_text("No handoffs match.", exact=True).wait_for()
+    panel.get_by_label("Show handoffs", exact=True).select_option("all")
+    panel.get_by_role("link", name="Open handoff result").wait_for()
+
+    result = mcp_call(base, token, "atlas_project_handoffs", {"project_id": project["id"]})
+    assert result["outgoing"][0]["receipt"]["result"] == destination
+    assert result["incoming"][0]["receipt"]["details"]["origin"] == origin
+    assert panel.get_by_role("link", name="Open file · outgoing.csv").get_attribute("href") == result["outgoing"][0]["file"]["view_url"]
+    assert calls == ["dataset_from_revision", "family_delivery_get"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()

@@ -41,6 +41,8 @@ def catalogue():
         ("atlas_project_pins", "List pinned projects and their exact addresses.", {}, [], True),
         ("atlas_project_pin_set", "Pin a project for quick access, or pass pinned=false to unpin it.",
          {**PROJECT, "pinned": field("boolean")}, ["project_id"], False),
+        ("atlas_project_handoffs", "List incoming receipts and outgoing handoff states for a project. Includes links to the recorded file revisions.",
+         PROJECT, ["project_id"], True),
         ("atlas_project_attention", "List missing registered files and reusable results affected by missing files or changes to registered revisions. Does not read file contents or refresh hashes.",
          PROJECT, ["project_id"], True),
         ("atlas_catalogue_search", "Search registered files by title or path across projects available to the caller. Filter by sphere or availability. Returns 20 exact file addresses per page.",

@@ -1180,3 +1180,65 @@ def test_send_a_kept_table_revision_and_reopen_its_confirmed_dataset(catalogue, 
     )
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()
+
+
+def test_send_ordered_anchored_passages_and_reopen_the_confirmed_notebook(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.txt"
+    path.write_text("synthetic red sentence\nsynthetic blue sentence", encoding="utf-8")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.txt",
+    })["file"]
+    anchors = [store.dispatch("atlas_anchor_create", {
+        "file_id": file["id"], "kind": "text", "label": f"{color.capitalize()} anchor",
+        "selector": {"quote": f"synthetic {color} sentence"},
+    })["anchor"] for color in ("red", "blue")]
+    calls = []
+    notebook = {"uri": "hoard://hypatia/subject/synthetic-notebook", "revision": "current"}
+    result = {**notebook, "locator": "section:passages", "revision": "notebook-rev-2"}
+
+    def accept(app, tool, args, **opts):
+        assert app == "hypatia"
+        if tool == "subjects_list":
+            return {"ok": True, "result": {"subjects": [{"id": "synthetic-notebook", "name": "Synthetic notebook"}]}}
+        assert tool == "study_import_passages"
+        calls.append(args)
+        return {"ok": True, "result": {"status": "done", "request_id": args["request_id"],
+                                       "result": result, "outputs": [], "details": {}}}
+
+    monkeypatch.setattr(family, "call", accept)
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?file=" + file["id"])
+    summary = page.get_by_text("Send anchored passages", exact=True)
+    summary.click()
+    pane = summary.locator("..")
+    pane.get_by_label("Destination notebook").select_option(label="Synthetic notebook")
+    pane.get_by_role("checkbox", name="Blue anchor", exact=False).check()
+    pane.get_by_role("checkbox", name="Red anchor", exact=False).check()
+    pane.get_by_role("button", name="Send to Hypatia").click()
+    pane.get_by_role("link", name="Open notebook with the passages").wait_for()
+
+    expected = [
+        {"source": {"uri": anchor["uri"], "revision": anchor["revision"]},
+         "excerpt": f"synthetic {color} sentence"}
+        for anchor, color in zip(reversed(anchors), ("blue", "red"))
+    ]
+    assert calls[0]["origin"] == expected[0]["source"] and calls[0]["v"] == 1
+    assert calls[0]["payload"] == {"passages": expected, "notebook": notebook}
+    saved = mcp_call(base, token, "atlas_file_study_passages", {"file_id": file["id"]})
+    assert saved["notebooks"][0]["result"] == result
+    page.reload()
+    summary.click()
+    link = pane.get_by_role("link", name="Open notebook with the passages")
+    link.wait_for()
+    exact = result["uri"] + "#section%3Apassages"
+    assert exact in [link.get_attribute("href"), link.get_attribute("data-hoard-uri")] or (
+        link.get_attribute("data-hoard-uri") == result["uri"] and
+        link.get_attribute("data-hoard-locator") == result["locator"]
+    )
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()

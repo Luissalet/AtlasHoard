@@ -771,6 +771,127 @@
     return panel;
   }
 
+  function studyPassages(file, call) {
+    const details = node("details", undefined, "external-references");
+    details.lang = tr("es", "en");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const links = node("ul", undefined, "reference-list");
+    const form = node("form", undefined, "project-filter");
+    const passages = node("div", undefined, "wide");
+    const label = node("label", tr("Cuaderno de destino", "Destination notebook"), "wide");
+    const notebook = node("select");
+    label.append(notebook);
+    const submit = node("button", tr("Enviar a Hypatia", "Send to Hypatia"), "wide");
+    submit.type = "submit";
+    form.append(label, passages, submit);
+    form.hidden = true;
+    details.append(node("summary", tr("Enviar pasajes anclados", "Send anchored passages")), status, links, form);
+    const selected = new Map(), destinations = [];
+    let loading = false;
+
+    function showLinks(receipts) {
+      links.replaceChildren();
+      for (const receipt of receipts) {
+        const row = node("li");
+        row.append(handoffLink(receipt, tr("Abrir cuaderno con los pasajes", "Open notebook with the passages")));
+        links.append(row);
+      }
+    }
+
+    async function load() {
+      if (loading) return;
+      loading = true;
+      status.textContent = tr("Consultando pasajes…", "Looking up passages…");
+      form.hidden = true;
+      try {
+        const response = await call("file_study_passages", {file_id:file.id});
+        showLinks(response.notebooks);
+        if (!response.passages.length) {
+          status.textContent = tr("El archivo aún no tiene anclas de texto.", "The file has no text anchors yet.");
+          return;
+        }
+        status.textContent = tr("Consultando cuadernos…", "Looking up notebooks…");
+        const catalogue = await call("study_notebooks", {});
+        if (catalogue.status !== "available") {
+          status.textContent = tr("No se pudieron leer los cuadernos de Hypatia.", "Could not read the Hypatia notebooks.");
+          return;
+        }
+        if (!catalogue.notebooks.length) {
+          status.textContent = tr("Hypatia aún no tiene cuadernos.", "Hypatia has no notebooks yet.");
+          return;
+        }
+        destinations.splice(0, destinations.length, ...catalogue.notebooks);
+        notebook.replaceChildren();
+        destinations.forEach((destination, index) => {
+          const option = node("option", destination.title);
+          option.value = String(index);
+          notebook.append(option);
+        });
+        selected.clear();
+        passages.replaceChildren();
+        for (const passage of response.passages) {
+          const row = node("label");
+          const choice = node("input");
+          choice.type = "checkbox";
+          const title = node("span", passage.title);
+          const order = node("small");
+          row.append(choice, title, order, node("small", passage.excerpt));
+          choice.addEventListener("change", () => {
+            if (choice.checked) selected.set(passage.id, order);
+            else {
+              selected.delete(passage.id);
+              order.textContent = "";
+            }
+            [...selected.values()].forEach((marker, index) => {
+              marker.textContent = tr(`Posición ${index + 1} del envío`, `Position ${index + 1} in the handoff`);
+            });
+          });
+          passages.append(row);
+        }
+        status.textContent = "";
+        form.hidden = false;
+      } catch {
+        status.textContent = tr("No se pudieron preparar los pasajes.", "Could not prepare the passages.");
+      } finally {
+        loading = false;
+      }
+    }
+
+    details.addEventListener("toggle", () => { if (details.open) load(); });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!selected.size) {
+        status.textContent = tr("Elige los pasajes que quieres enviar.", "Choose the passages to send.");
+        return;
+      }
+      const destination = destinations[Number(notebook.value)];
+      submit.disabled = true;
+      const unavailable = tr("Hypatia no ha confirmado el envío.", "Hypatia did not confirm the handoff.");
+      status.textContent = tr("Enviando pasajes…", "Sending passages…");
+      try {
+        const receipt = await call("study_passages_send", {
+          file_id:file.id, anchor_ids:[...selected.keys()], notebook:destination.ref, title:destination.title,
+        });
+        if (receipt.status === "done") {
+          const response = await call("file_study_passages", {file_id:file.id});
+          showLinks(response.notebooks);
+          status.textContent = tr("Pasajes confirmados en el cuaderno.", "Passages confirmed in the notebook.");
+        } else if (receipt.status === "pending") {
+          status.textContent = tr("El envío sigue en curso. Puedes consultar el mismo envío de nuevo.",
+            "The handoff is in progress. You can check the same handoff again.");
+        } else {
+          status.textContent = unavailable;
+        }
+      } catch {
+        status.textContent = unavailable;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    return details;
+  }
+
   function attachFileActions(call) {
     const card = document.getElementById?.("file-details");
     const detail = typeof fileDetails !== "undefined" ? fileDetails : null;
@@ -779,7 +900,7 @@
       const actions = node("div", undefined, "reference-actions");
       if (file.exists) actions.append(fileDownload(file));
       const controls = [actions, filePreview(file, call), fileLineage(file, call), fileRevisions(file, call),
-        fileDeliveries(file, call), studySource(file, call)];
+        fileDeliveries(file, call), studyPassages(file, call), studySource(file, call)];
       const path = file.relative_path || file.source_path || "";
       if (/\.(csv|tsv|xlsx|xlsm|parquet|json|jsonl|ndjson|sqlite|sqlite3|db)$/i.test(path)) {
         controls.push(datasetAction(file, call));

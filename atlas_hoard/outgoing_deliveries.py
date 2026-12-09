@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 from .hoard_link import fam_open, family
 from .store import app_id, canonical
@@ -77,4 +78,51 @@ class OutgoingDeliveries:
             "columns": args["columns"], "row_key": args["row_key"],
         }
         return self._send_file_handoff(file, project, "nightingale", "dataset_from_revision", ref, payload,
+                                       args.get("flow_id"), args.get("title") or file["title"])
+
+
+    def study_notebooks(self, args, caller):
+        response = family.call("hypatia", "subjects_list", {}, timeout=12)
+        result = response.get("result")
+        if not response.get("ok") or not isinstance(result, dict):
+            return {"status": "unavailable", "notebooks": []}
+        notebooks = []
+        for subject in result.get("subjects", []):
+            subject_id = subject["id"]
+            notebooks.append({
+                "title": subject.get("name") or subject_id,
+                "ref": subject.get("ref") or {"uri": f"hoard://hypatia/subject/{quote(subject_id, safe='')}",
+                                              "revision": "current"},
+            })
+        return {"status": "available", "notebooks": notebooks}
+
+    def _file_passages(self, file_id):
+        rows = self.db.execute(
+            "SELECT id, label, revision, selector FROM anchors WHERE file_id=? AND kind='text' ORDER BY created, id",
+            (file_id,),
+        )
+        return [
+            {"id": row["id"], "title": row["label"],
+             "source": {"uri": f"hoard://atlas/anchor/{row['id']}", "revision": row["revision"]},
+             "excerpt": json.loads(row["selector"])["quote"]}
+            for row in rows
+        ]
+
+    def file_study_passages(self, args, caller):
+        with self._lock:
+            file, _ = self._file(args.get("file_id"), app_id(caller))
+            return {"ok": True, "passages": self._file_passages(file["id"]),
+                    "notebooks": self._sent_file_rows(file["id"], "study_import_passages")}
+
+    def study_passages_send(self, args, caller):
+        with self._lock:
+            file, project = self._file(args.get("file_id"), app_id(caller))
+            choices = {passage["id"]: passage for passage in self._file_passages(file["id"])}
+            selected = args["anchor_ids"]
+            if not selected or any(value not in choices for value in selected):
+                return {"status": "passages_unavailable"}
+            passages = [{"source": choices[value]["source"], "excerpt": choices[value]["excerpt"]} for value in selected]
+        notebook = args["notebook"]
+        payload = {"passages": passages, "notebook": notebook}
+        return self._send_file_handoff(file, project, "hypatia", "study_import_passages", passages[0]["source"], payload,
                                        args.get("flow_id"), args.get("title") or file["title"])

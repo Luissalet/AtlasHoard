@@ -112,6 +112,8 @@ Las herramientas cuyo esquema incluye `request_id` lo aceptan como valor opciona
 
 **Conjuntos de datos.** Usa **Crear conjunto en Nightingale** en la ficha de un archivo tabular para enviar el original. La ficha de origen y las referencias guardadas del proyecto conservan los enlaces directos a los conjuntos. **Publicar origen** registra en la memoria central el vínculo del conjunto con este archivo.
 
+**Pasajes anclados.** Abre **Enviar pasajes anclados** en la ficha, elige un cuaderno y selecciona los pasajes en el orden de envío. Atlas conserva la revisión original de cada ancla y el enlace confirmado al cuaderno.
+
 **Fuentes de cuaderno.** Usa **Añadir como fuente al cuaderno** desde una ficha para registrar el archivo original en una asignatura. Hypatia lo lee en su ubicación y se encarga de indexarlo.
 
 **Tarjetas de estudio.** Crea una tarjeta en Hypatia desde un proyecto o un archivo registrado. La tarjeta conserva la dirección de su origen en Atlas.

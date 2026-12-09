@@ -231,6 +231,13 @@
     return panel;
   }
 
+  function fileDownload(file) {
+    const link = node("a", tr("Descargar original", "Download original"));
+    link.href = "/api/files/" + encodeURIComponent(file.id) + "/download";
+    link.download = "";
+    return link;
+  }
+
   function filePreview(fileId, call) {
     const details = node("details");
     details.lang = tr("es", "en");
@@ -375,8 +382,11 @@
     const card = document.getElementById?.("file-details");
     const detail = typeof fileDetails !== "undefined" ? fileDetails : null;
     if (card && detail?.file) {
+      const file = detail.file;
+      const actions = node("div", undefined, "reference-actions");
+      if (file.exists) actions.append(fileDownload(file));
       card.querySelector(".file-header").after(
-        filePreview(detail.file.id, call), fileLineage(detail.file, call), studySource(detail.file, call)
+        actions, filePreview(file.id, call), fileLineage(file, call), studySource(file, call)
       );
     }
   }
@@ -1239,6 +1249,7 @@
           link.href = "/?file=" + encodeURIComponent(file.id);
           const actions = node("div", undefined, "reference-actions");
           actions.append(copyAddressButton(file.uri, status), addCatalogueLinkButton(file, status));
+          if (file.exists) actions.append(fileDownload(file));
           row.append(link, node("p", file.project, "muted"), actions, filePreview(file.id, call));
           if (!file.exists) row.append(node("small", tr("No encontrado en disco", "Missing from disk")));
           hits.append(row);

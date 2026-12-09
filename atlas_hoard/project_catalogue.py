@@ -37,6 +37,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_files_register_batch": self.register_files,
             "atlas_file_relink": self.relink_file,
             "atlas_file_preview": self.file_preview,
+            "atlas_file_download": self.file_download,
             "atlas_file_lineage": self.file_lineage,
             "atlas_file_lineage_publish": self.file_lineage_publish,
             "atlas_catalogue_search": self.search_catalogue,
@@ -196,6 +197,19 @@ class CatalogueWorkspace(Workspace):
             except (StoreError, OSError) as exc:
                 errors.append({"relative_path": path, "error": str(exc)})
         return {"ok": True, "files": files, "errors": errors}
+
+    def registered_original(self, file_id, caller):
+        with self._lock:
+            file, project = self._file(file_id, app_id(caller))
+            source = self._file_view(file, project)
+        if not source["exists"]:
+            raise StoreError("file is missing from disk", 404)
+        return Path(source["path"])
+
+    def file_download(self, args, caller):
+        file_id = args.get("file_id")
+        original = self.registered_original(file_id, caller)
+        return {"ok": True, "download_url": f"/api/files/{file_id}/download", "filename": original.name}
 
     def file_preview(self, args, caller):
         with self._lock:

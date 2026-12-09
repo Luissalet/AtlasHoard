@@ -11,7 +11,7 @@ import pytest
 
 from atlas_hoard.hoard_link import family, fam_related
 from atlas_hoard.project_catalogue import CatalogueWorkspace
-from atlas_hoard.server import make_server
+from atlas_hoard.file_delivery import make_server
 
 
 @pytest.fixture
@@ -733,3 +733,31 @@ def test_pinned_project_reopens_from_the_sidebar(catalogue, headless):
     page.get_by_role("button", name="Unpin project", exact=True).click()
     pinned.wait_for(state="hidden")
     assert mcp_call(base, token, "atlas_project_pins", {})["projects"] == []
+
+
+def test_download_original_from_search_and_its_file_card(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    filename = "sketch-café.bin"
+    content = bytes(range(256)) * 300
+    (Path(project["shared_path"]) / filename).write_bytes(content)
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": f"shared/{filename}", "title": "Synthetic sketch",
+    })["file"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base)
+    page.get_by_text("Find files across projects", exact=True).click()
+    page.get_by_label("Title or path").fill("sketch")
+    page.get_by_role("button", name="Search files", exact=True).click()
+    with page.expect_download() as downloaded:
+        page.get_by_role("link", name="Download original").click()
+    assert downloaded.value.suggested_filename == filename
+    assert downloaded.value.path().read_bytes() == content
+
+    descriptor = mcp_call(base, token, "atlas_file_download", {"file_id": file["id"]})
+    assert descriptor["filename"] == filename
+    page.goto(base + "/?file=" + file["id"])
+    link = page.locator("#file-details").get_by_role("link", name="Download original")
+    assert link.get_attribute("href") == descriptor["download_url"]
+    page.close()

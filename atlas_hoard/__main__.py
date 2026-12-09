@@ -8,7 +8,7 @@ import threading
 
 from .hoard_link import family
 from .hoard_link.atomic import write_text_atomic, write_json_atomic
-from .server import make_server
+from .file_delivery import make_server
 from .project_catalogue import CatalogueWorkspace
 
 

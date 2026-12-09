@@ -119,11 +119,16 @@
         list.replaceChildren();
         if (!r.anchors.length) list.append(el("p", t.empty, "folder-empty"));
         for (const a of r.anchors) list.append(row(a));
+        // Open by URI: bring the anchor of the address into view once.
+        const wanted = draft.focus && list.querySelector?.(".anchor-focus");
+        draft.focus = null;
+        if (wanted) {wanted.scrollIntoView?.({block: "center"}); wanted.focus?.();}
       } catch (err) {list.replaceChildren(el("p", err.message, "state"), btn(t.retry, load));}
       finally {list.removeAttribute("aria-busy");}
     }
     function row(a) {
       const item = el("article", undefined, "anchor-item"), top = el("div", undefined, "derived-heading");
+      if (draft.focus && a.id === draft.focus) {item.className += " anchor-focus"; item.setAttribute("aria-current", "true"); item.tabIndex = -1;}
       const badge = el("span"), revision = el("p", undefined, "muted");
       const location = el("p", undefined, "path"), detail = el("p", undefined, "muted");
       function updateSummary(anchor) {
@@ -164,5 +169,10 @@
     load();
     return panel;
   }
-  root.atlasAnchors = {create, selectorFrom, place};
+  // Open by URI: the anchor to show the next time this project's Anchors view opens (its file chosen, the anchor marked).
+  function focus(projectId, fileId, anchorId) {
+    const draft = drafts.get(projectId) || {file_id:"", revision:"", open:false, kind:"text", values:{}, label:"", comment:""};
+    draft.file_id = fileId; draft.revision = ""; draft.focus = anchorId; drafts.set(projectId, draft);
+  }
+  root.atlasAnchors = {create, selectorFrom, place, focus};
 })(globalThis);

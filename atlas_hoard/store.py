@@ -308,6 +308,29 @@ class Workspace(AnchorMixin):
             row = self._project(project_id, app_id(caller))
             return {key: row[key] for key in ("id", "name", "goal", "sphere", "state")}
 
+    def file_summary(self, file_id, caller="ui"):
+        """Title and file name of one registered file and its project's summary (no path, no content, no hashing)."""
+        with self._lock:
+            row, project = self._file(file_id, app_id(caller))
+            name = Path(row["external_path"] or row["relative_path"] or "").name
+            return {"file": {"id": row["id"], "title": row["title"], "name": name},
+                    "project": {key: project[key] for key in ("id", "name", "goal", "sphere", "state")}}
+
+    def locate(self, kind, item_id, caller="ui"):
+        """Project (and file, anchor) of an item the family memory names, for Open by URI. Read only, with the same
+        membership rule as the tools; StoreError 404 when it is not there."""
+        caller = app_id(caller)
+        with self._lock:
+            if kind == "project":
+                return {"project_id": self._project(item_id, caller)["id"]}
+            if kind == "file":
+                row, project = self._file(item_id, caller)
+                return {"project_id": project["id"], "file_id": row["id"]}
+            if kind == "anchor":
+                row = self._anchor_row(item_id, caller)
+                return {"project_id": row["project_id"], "file_id": row["file_id"], "anchor_id": row["id"]}
+        raise StoreError("kind must be project, file or anchor")
+
     def project_get(self, args, caller):
         project = self._project(args.get("project_id"), caller)
         files = self.db.execute("SELECT * FROM files WHERE project_id=? ORDER BY relative_path LIMIT 2000", (project["id"],)).fetchall()

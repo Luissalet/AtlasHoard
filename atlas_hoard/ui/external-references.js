@@ -9,8 +9,8 @@
   const english = () => document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
   const tr = (es, en) => english() ? en : es;
 
-  function copyAddressButton(address, status) {
-    const button = node("button", tr("Copiar dirección", "Copy address"), "quiet");
+  function copyAddressButton(address, status, label = tr("Copiar dirección", "Copy address")) {
+    const button = node("button", label, "quiet");
     button.type = "button";
     button.addEventListener("click", async () => {
       try {
@@ -566,8 +566,10 @@
     const content = node("div");
     details.append(node("summary", tr("Revisiones y sus derivados", "Revisions and their outputs")),
       fields, status, content);
+    const address = new URLSearchParams(globalThis.location?.search || "");
+    let arrival = address.get("file") === file.id ? address.get("revision") : null;
 
-    async function read(revision) {
+    async function read(revision, focus = false) {
       select.disabled = true;
       status.textContent = tr("Consultando revisiones…", "Looking up revisions…");
       content.replaceChildren();
@@ -582,17 +584,23 @@
         }
         const selected = response.history.find(entry => String(entry.seq) === revision ||
           entry.revision === response.ref.revision);
-        if (selected) select.value = String(selected.seq);
+        select.value = selected ? String(selected.seq) : "";
         status.textContent = response.state === "available" ? "" :
           tr("Los bytes de esta revisión ya no están disponibles en Atlas.",
              "The bytes for this revision are no longer available in Atlas.");
         if (response.kept) status.textContent = tr("Revisión conservada en Atlas.", "Revision kept in Atlas.");
         if (response.ref.revision) content.append(node("p", response.ref.revision, "path"));
+        const actions = node("div", undefined, "reference-actions");
+        if (response.view_url) {
+          const feedback = node("p", undefined, "reference-feedback");
+          feedback.setAttribute("role", "status");
+          const link = new URL(response.view_url, location.href).href;
+          actions.append(copyAddressButton(link, feedback, tr("Copiar enlace de revisión", "Copy revision link")), feedback);
+        }
         if (response.download_url) {
           const download = node("a", tr("Descargar esta revisión", "Download this revision"));
           download.href = response.download_url;
           download.download = "";
-          const actions = node("div", undefined, "reference-actions");
           actions.append(download);
           if (!response.kept) {
             const keep = node("button", tr("Conservar revisión", "Keep revision"), "quiet");
@@ -611,8 +619,8 @@
             });
             actions.append(keep);
           }
-          content.append(actions);
         }
+        content.append(actions);
         for (const receipt of response.datasets) {
           content.append(handoffLink(receipt, tr("Abrir conjunto de esta revisión", "Open dataset from this revision")));
         }
@@ -638,11 +646,21 @@
         status.textContent = tr("No se pudieron leer las revisiones.", "Could not read the revisions.");
       } finally {
         select.disabled = false;
+        if (focus && details.isConnected) {
+          select.focus({preventScroll:true});
+          details.scrollIntoView({block:"nearest"});
+        }
       }
     }
 
-    details.addEventListener("toggle", () => { if (details.open) read(select.value); });
+    details.addEventListener("toggle", () => {
+      if (!details.open) return;
+      const requested = arrival;
+      arrival = null;
+      read(requested || select.value, Boolean(requested));
+    });
     select.addEventListener("change", () => read(select.value));
+    if (arrival) details.open = true;
     return details;
   }
 

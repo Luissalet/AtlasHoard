@@ -1296,3 +1296,37 @@ def test_resume_a_saved_family_handoff_after_reopening_the_file(catalogue, headl
     assert result["result"] == destination and len(seen) == 3
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()
+
+
+def test_a_revision_link_opens_the_exact_historical_view(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    folder = Path(project["shared_path"])
+    path = folder / "table.csv"
+    path.write_bytes(b"item,quantity\nblue,2\n")
+    (folder / "report.txt").write_bytes(b"synthetic report")
+    args = {"project_id": project["id"]}
+    origin = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/table.csv"})["file"]
+    output = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/report.txt"})["file"]
+    store.dispatch("atlas_derived_publish", {
+        **args, "source_ids": [origin["id"]], "source_revisions": {origin["id"]: origin["revision"]},
+        "output_id": output["id"], "recipe": {"operation": "example report", "version": "1"},
+    })
+    path.write_bytes(b"item,quantity\nblue,4\n")
+    historical = mcp_call(base, token, "atlas_file_revision", {"file_id": origin["id"], "revision": "1"})
+    address = base + historical["view_url"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.goto(address)
+    summary = page.get_by_text("Revisions and their outputs", exact=True)
+    panel = summary.locator("..")
+    link = panel.get_by_role("link", name="report.txt", exact=True)
+    link.wait_for()
+    assert panel.get_by_label("Revision").input_value() == "1"
+    assert link.get_attribute("href") == "/?file=" + output["id"]
+    panel.get_by_text("The bytes for this revision are no longer available in Atlas.", exact=True).wait_for()
+    panel.get_by_role("button", name="Copy revision link").click()
+    panel.get_by_text("Address copied.", exact=True).wait_for()
+    assert page.evaluate("navigator.clipboard.readText()") == address
+    page.close()

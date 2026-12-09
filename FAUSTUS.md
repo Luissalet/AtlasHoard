@@ -29,7 +29,7 @@ transformaciones y no modifica los originales.
 
 `atlas_file_revision_keep` conserva los bytes de una revisión que todavía está disponible en Atlas. La misma descarga por huella sirve esa copia después de editar el original.
 
-`atlas_file_revision` refresca la huella actual, resuelve una revisión por número o huella y muestra qué archivos derivados la usaron. Si se sustituyeron sus bytes, devuelve `revision_unavailable` y conserva los enlaces de procedencia.
+`atlas_file_revision` refresca la huella actual, resuelve una revisión por número o huella y muestra qué archivos derivados la usaron. Si se sustituyeron sus bytes, devuelve `revision_unavailable` y conserva los enlaces de procedencia. `view_url` abre la ficha con esa revisión seleccionada, aunque sus bytes ya no estén disponibles.
 
 `atlas_file_download` admite `revision`. La ruta de descarga coteja esa huella antes de enviar los bytes. Sin `revision`, `atlas_file_download` devuelve el nombre original y la ruta HTTP local de descarga. Esa ruta entrega los bytes del archivo con la sesión o las credenciales de agente de Atlas.
 

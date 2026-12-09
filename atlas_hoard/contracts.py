@@ -120,7 +120,7 @@ def catalogue():
          {"file_id": field(), "revision": field()}, ["file_id"], False),
         ("atlas_file_revision_keep", "Keep an observed revision in Atlas storage so it can still be downloaded after the original changes. Defaults to the current revision.",
          {"file_id": field(), "revision": field()}, ["file_id"], False),
-        ("atlas_file_revision", "Resolve an observed revision of a file and find the registered outputs that used it. Refreshes the current revision and reports whether the selected bytes are still available.",
+        ("atlas_file_revision", "Resolve an observed revision of a file and find the registered outputs that used it. Refreshes the current revision, reports whether the selected bytes are still available, and provides a direct Atlas view for known revisions.",
          {"file_id": field(), "revision": field()}, ["file_id"], False),
         ("atlas_file_table_preview", "Read the header and up to twelve rows of a registered CSV or TSV. An optional revision selects retained bytes. Reports missing, unsupported or unavailable input and indicates when the preview is partial.",
          {"file_id": field(), "revision": field()}, ["file_id"], False),

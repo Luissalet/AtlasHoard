@@ -295,6 +295,8 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
                 "derived": [entry for entry in self.file_lineage(args, caller)["outputs"]
                             if entry["source_revision"] == revision],
             }
+            if selected:
+                result["view_url"] = "/?" + urlencode({"file": row["id"], "revision": revision})
             if available:
                 params = urlencode({"revision": revision})
                 result.update(download_url=f"/api/files/{row['id']}/download?{params}",

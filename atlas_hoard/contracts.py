@@ -18,6 +18,8 @@ def catalogue():
         ("atlas_projects", "List all projects this caller may access. Optional sphere, active/archived state, and all query words across name and goal (case/accent insensitive). Reads project metadata, never file contents.",
          {"sphere": field(), "state": field(enum=["active", "archived"]), "query": field(maxLength=200)}, [], True),
         ("atlas_project", "Read one shared project and registered live files. File paths point to the same originals all members open.", PROJECT, ["project_id"], True),
+        ("atlas_project_attention", "List missing registered files and reusable results affected by missing files or changes to registered revisions. Does not read file contents or refresh hashes.",
+         PROJECT, ["project_id"], True),
         ("atlas_catalogue_search", "Search registered files by title or path across projects available to the caller. Filter by sphere or availability. Returns 20 exact file addresses per page.",
          {"query": field(maxLength=200), "sphere": field(), "availability": field(enum=["all", "present", "missing"]),
           "offset": field("integer", minimum=0)}, [], True),

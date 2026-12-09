@@ -30,6 +30,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - A sidebar search filters projects by name and goal (all words, ignoring case and accents), state and sphere, without losing open forms.
 
 - **Recently opened** keeps direct links to projects and file cards in the same browser.
+- **Project items to review** lists missing registered files and reusable outputs affected by a missing file or a changed recorded revision. Open the corresponding file card from the report.
 - **Project shortcuts** in the Files view jump to batch registration, family search, central memory, external sources and study cards.
 
 **Files**

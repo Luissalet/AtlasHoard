@@ -30,6 +30,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - Un buscador en la barra lateral filtra proyectos por nombre y objetivo (todas las palabras, sin distinguir mayúsculas ni acentos), estado y esfera, sin perder los formularios abiertos.
 
 - **Abiertos recientemente** conserva accesos directos a proyectos y fichas de archivo en el mismo navegador.
+- **Pendientes del proyecto** reúne los archivos ausentes y los resultados afectados por una ausencia o por un cambio en las revisiones registradas. Cada entrada abre su ficha.
 - Los **Accesos del proyecto** en la vista Archivos llevan al registro en lote, la búsqueda de familia, la memoria central, las fuentes externas y las tarjetas de estudio.
 
 **Archivos**

@@ -341,3 +341,38 @@ def test_project_shortcuts_open_and_focus_the_destination_at_390px(catalogue, he
     nav.get_by_role("button", name="Abrir memoria central").click()
     assert page.get_by_label("Elemento que se va a compartir").evaluate("(el) => el === document.activeElement")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_project_attention_links_missing_files_and_affected_results(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    files = {}
+    for name in ("source.txt", "render.txt", "missing.txt"):
+        (folder / name).write_text("Example", encoding="utf-8")
+        files[name] = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/" + name})["file"]
+    source = files["source.txt"]
+    output = files["render.txt"]
+    store.dispatch("atlas_derived_publish", {
+        **args, "source_ids": [source["id"]], "source_revisions": {source["id"]: source["revision"]},
+        "output_id": output["id"], "recipe": {"operation": "example", "version": "1"},
+    })
+    (folder / "missing.txt").unlink()
+    (folder / "source.txt").write_text("A different example", encoding="utf-8")
+    store.dispatch("atlas_file_resolve", {"file_id": source["id"]})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_text("Pendientes del proyecto", exact=True).click()
+    panel = page.locator("details").filter(has=page.get_by_text("Pendientes del proyecto", exact=True))
+    assert panel.get_by_role("link", name="missing.txt").get_attribute("href") == "/?file=" + files["missing.txt"]["id"]
+    panel.get_by_text("Origen con una revisión distinta", exact=False).wait_for()
+    report = mcp_call(base, token, "atlas_project_attention", args)
+    assert [file["id"] for file in report["missing_files"]] == [files["missing.txt"]["id"]]
+    result, = report["results_to_review"]
+    assert [file["id"] for file in result["changed_inputs"]] == [source["id"]]
+    assert result["output"]["id"] == output["id"]
+    panel.get_by_role("link", name="render.txt").click()
+    page.locator("#file-details").get_by_role("heading", name="render.txt").wait_for()

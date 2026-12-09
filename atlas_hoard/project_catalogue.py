@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import hashlib
+import json
 import os
 
 from .hoard_link import fam_know, fam_open, family
@@ -23,6 +24,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_files_register_batch": self.register_files,
             "atlas_file_relink": self.relink_file,
             "atlas_catalogue_search": self.search_catalogue,
+            "atlas_project_attention": self.project_attention,
             "atlas_family_references": self.family_references,
             "atlas_family_search": self.family_search,
             "atlas_family_reference_save": self.family_reference_save,
@@ -141,6 +143,49 @@ class CatalogueWorkspace(Workspace):
                             })
                     total += 1
         return {"ok": True, "files": results, "total": total, "has_more": offset + limit < total}
+
+    def project_attention(self, args, caller):
+        with self._lock:
+            project = self._project(args.get("project_id"), app_id(caller))
+            rows = self.db.execute(
+                "SELECT * FROM files WHERE project_id=? ORDER BY title COLLATE NOCASE, id",
+                (project["id"],),
+            )
+            files = {row["id"]: self._file_view(row, project) for row in rows}
+            missing = [self._attention_file(file) for file in files.values() if not file["exists"]]
+            results = []
+            rows = self.db.execute(
+                "SELECT * FROM results WHERE project_id=? ORDER BY created DESC, id",
+                (project["id"],),
+            )
+            for record in rows:
+                output = files[record["output_id"]]
+                if not output["exists"]:
+                    output_state = "missing"
+                elif output["revision"] != record["output_revision"]:
+                    output_state = "changed"
+                else:
+                    output_state = "recorded"
+                sources = json.loads(record["sources"])
+                missing_inputs, changed_inputs = [], []
+                for source in sources:
+                    file = files[source["id"]]
+                    if not file["exists"]:
+                        missing_inputs.append(self._attention_file(file))
+                    elif file["revision"] != source["revision"]:
+                        changed_inputs.append(self._attention_file(file))
+                if output_state != "recorded" or missing_inputs or changed_inputs or record["state"] == "stale":
+                    results.append({
+                        "id": record["id"], "operation": json.loads(record["recipe"])["operation"],
+                        "output": self._attention_file(output), "output_state": output_state,
+                        "missing_inputs": missing_inputs, "changed_inputs": changed_inputs,
+                        "recorded_state": record["state"],
+                    })
+            return {"ok": True, "missing_files": missing, "results_to_review": results}
+
+    @staticmethod
+    def _attention_file(file):
+        return {"id": file["id"], "title": file["title"], "uri": file["uri"]}
 
     def family_search(self, args, caller):
         with self._lock:

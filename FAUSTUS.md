@@ -19,6 +19,10 @@ transformaciones y no modifica los originales.
 
 La lista **Abiertos recientemente** conserva las direcciones de proyectos y fichas de archivo en el navegador. En la vista Archivos, los accesos junto al título llevan a las herramientas del proyecto y sitúan el foco en el primer control de la acción.
 
+## Pendientes del proyecto
+
+`atlas_project_attention` devuelve archivos ausentes y resultados reutilizables afectados por archivos ausentes o por diferencias entre las revisiones guardadas y las registradas. Las entradas incluyen la URI de las fichas. Para volver a calcular los hashes de un resultado se usa `atlas_derived_lookup`.
+
 ## Anclas multimodales
 
 Un ancla es un identificador estable que apunta a un lugar exacto de una revisión

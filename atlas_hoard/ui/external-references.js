@@ -220,6 +220,83 @@
     heading.append(nav);
   }
 
+  function attachProjectAttention(projectId, call) {
+    const heading = document.getElementById?.("project-title");
+    if (!heading) return;
+    const panel = node("details", undefined, "external-references");
+    panel.lang = tr("es", "en");
+    const summary = node("summary", tr("Pendientes del proyecto", "Project items to review"));
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const refresh = node("button", tr("Actualizar pendientes", "Refresh project items"), "quiet");
+    refresh.type = "button";
+    const results = node("div");
+    panel.append(summary, status, results, refresh);
+    heading.append(panel);
+
+    function fileLink(file) {
+      const link = node("a", file.title);
+      link.href = "/?file=" + encodeURIComponent(file.id);
+      return link;
+    }
+
+    async function load() {
+      refresh.disabled = true;
+      results.setAttribute("aria-busy", "true");
+      status.textContent = tr("Consultando el registro del proyecto…", "Checking project records…");
+      try {
+        const report = await call("project_attention", {project_id:projectId});
+        const {missing_files:files, results_to_review:reviews} = report;
+        results.replaceChildren();
+        if (files.length) {
+          const list = node("ul", undefined, "reference-list");
+          for (const file of files) {
+            const row = node("li");
+            row.append(fileLink(file));
+            list.append(row);
+          }
+          results.append(node("h3", tr("Archivos ausentes", "Missing files")), list);
+        }
+        if (reviews.length) {
+          const list = node("ul", undefined, "reference-list");
+          for (const review of reviews) {
+            const row = node("li");
+            row.append(fileLink(review.output), node("p", review.operation, "muted"));
+            if (review.output_state === "missing") row.append(node("p", tr("No se encuentra la salida.", "The output is missing.")));
+            if (review.output_state === "changed") row.append(node("p", tr("La revisión de la salida ha cambiado.", "The output revision has changed.")));
+            for (const [label, inputs] of [
+              [tr("Origen ausente", "Missing source"), review.missing_inputs],
+              [tr("Origen con una revisión distinta", "Source revision has changed"), review.changed_inputs],
+            ]) {
+              for (const file of inputs) {
+                const line = node("p", label + " · ");
+                line.append(fileLink(file));
+                row.append(line);
+              }
+            }
+            if (review.recorded_state === "stale" && review.output_state === "recorded" &&
+                !review.missing_inputs.length && !review.changed_inputs.length) {
+              row.append(node("p", tr("El resultado está marcado para regenerar.", "The result is marked for regeneration.")));
+            }
+            list.append(row);
+          }
+          results.append(node("h3", tr("Resultados por revisar", "Results to review")), list);
+        }
+        status.textContent = files.length || reviews.length
+          ? tr("Según la disponibilidad y las revisiones registradas.", "Based on availability and registered revisions.")
+          : tr("No hay pendientes en el registro actual.", "No project items to review in the current record.");
+      } catch {
+        status.textContent = tr("No se pudieron consultar los pendientes.", "Could not check the project items.");
+      } finally {
+        results.removeAttribute("aria-busy");
+        refresh.disabled = false;
+      }
+    }
+
+    panel.addEventListener("toggle", () => { if (panel.open) load(); });
+    refresh.addEventListener("click", load);
+  }
+
   function snapshot() {
     if (!activePanel?.isConnected || !activeDraft?.open) return null;
     return {form:"file_link_source", mode:"create", project_id:activeProject, fields:{...activeDraft.values}};
@@ -308,6 +385,7 @@
       [tr("Fuentes externas", "External sources"), panel, "button"],
       [tr("Tarjeta de estudio", "Study card"), cards, "input"],
     ]);
+    attachProjectAttention(project.id, call);
     return panel;
   }
 

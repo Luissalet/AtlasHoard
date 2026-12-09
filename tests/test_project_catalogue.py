@@ -1119,3 +1119,64 @@ def test_keep_a_revision_and_download_it_after_the_original_changes(catalogue, h
     assert path.read_bytes() == b"synthetic replacement"
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()
+
+
+def test_send_a_kept_table_revision_and_reopen_its_confirmed_dataset(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.csv"
+    first = b"item,quantity\nblue,2\n"
+    path.write_bytes(first)
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.csv",
+    })["file"]
+    store.dispatch("atlas_file_revision_keep", {"file_id": file["id"], "revision": file["revision"]})
+    path.write_bytes(b"item,changed\nblue,4\n")
+    calls = []
+    destination = {"uri": "hoard://nightingale/dataset/31", "locator": "row:blue", "revision": "dataset-rev-1"}
+
+    def accept(app, tool, args, **opts):
+        assert (app, tool) == ("nightingale", "dataset_from_revision")
+        calls.append(args)
+        return {"ok": True, "result": {"status": "done", "request_id": args["request_id"],
+                                       "result": destination, "outputs": [], "details": {}}}
+
+    monkeypatch.setattr(family, "call", accept)
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?file=" + file["id"])
+    summary = page.get_by_text("Revisions and their outputs", exact=True)
+    summary.click()
+    pane = summary.locator("..")
+    pane.get_by_label("Revision").select_option("1")
+    pane.get_by_text("Send table revision", exact=True).click()
+    pane.get_by_label("Row key column").select_option("item")
+    pane.get_by_role("button", name="Send to Nightingale").click()
+    pane.get_by_role("link", name="Open dataset from this revision").wait_for()
+
+    ref = {"uri": file["uri"], "revision": file["revision"]}
+    columns = [{"name": "item", "type": "text"}, {"name": "quantity", "type": "integer"}]
+    assert calls[0]["origin"] == ref and calls[0]["v"] == 1
+    assert calls[0]["payload"] == {
+        "table": {"file": ref, "mime": "text/csv", "sha256": file["revision"].removeprefix("sha256:"),
+                  "size_bytes": len(first)},
+        "columns": columns, "row_key": "item",
+    }
+    receipt = mcp_call(base, token, "atlas_file_dataset_send_revision", {
+        "file_id": file["id"], "revision": file["revision"], "row_key": "item", "columns": columns,
+    })
+    assert receipt["result"] == destination and len(calls) == 1
+    page.reload()
+    summary.click()
+    pane.get_by_label("Revision").select_option("1")
+    link = pane.get_by_role("link", name="Open dataset from this revision")
+    link.wait_for()
+    expected = destination["uri"] + "#row%3Ablue"
+    assert expected in [link.get_attribute("href"), link.get_attribute("data-hoard-uri")] or (
+        link.get_attribute("data-hoard-uri") == destination["uri"] and
+        link.get_attribute("data-hoard-locator") == destination["locator"]
+    )
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()

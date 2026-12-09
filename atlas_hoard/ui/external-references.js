@@ -472,6 +472,87 @@
     return details;
   }
 
+  function handoffLink(receipt, label) {
+    const link = node("a", label);
+    link.href = familyAddress(receipt.result);
+    return link;
+  }
+
+  function revisionDatasetSender(file, revision, call, updated) {
+    const details = node("details");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const form = node("form", undefined, "project-filter");
+    const label = node("label", tr("Columna clave de fila", "Row key column"), "wide");
+    const key = node("select");
+    label.append(key);
+    const submit = node("button", tr("Enviar a Nightingale", "Send to Nightingale"), "wide");
+    submit.type = "submit";
+    form.append(label, submit);
+    form.hidden = true;
+    details.append(node("summary", tr("Enviar revisión de tabla", "Send table revision")), status, form);
+    let columns;
+    const unavailable = tr("Nightingale no ha confirmado el envío.", "Nightingale did not confirm the handoff.");
+
+    function columnType(values) {
+      const samples = values.filter(Boolean);
+      if (!samples.length) return "text";
+      if (samples.every(value => /^(true|false)$/i.test(value))) return "boolean";
+      if (samples.every(value => /^-?(0|[1-9]\d*)$/.test(value))) return "integer";
+      if (samples.every(value => /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/.test(value))) return "number";
+      return "text";
+    }
+
+    details.addEventListener("toggle", async () => {
+      if (!details.open || columns) return;
+      status.textContent = tr("Leyendo columnas…", "Reading columns…");
+      try {
+        const sample = await call("file_table_preview", {file_id:file.id, revision});
+        if (sample.state !== "ready" || !sample.columns.some(Boolean)) {
+          status.textContent = tr("Esta revisión no tiene un encabezado disponible.",
+            "There is no available header for this revision.");
+          return;
+        }
+        columns = sample.columns.map((name, index) => ({
+          name, type:columnType(sample.rows.map(row => row[index])),
+        })).filter(column => column.name);
+        for (const column of columns) {
+          const option = node("option", column.name);
+          option.value = column.name;
+          key.append(option);
+        }
+        status.textContent = "";
+        form.hidden = false;
+      } catch {
+        status.textContent = tr("No se pudieron leer las columnas.", "Could not read the columns.");
+      }
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      status.textContent = tr("Enviando revisión…", "Sending revision…");
+      try {
+        const receipt = await call("file_dataset_send_revision", {file_id:file.id, revision, row_key:key.value, columns});
+        if (receipt.status === "done") {
+          await updated();
+        } else if (receipt.status === "pending") {
+          status.textContent = tr("El conjunto está en preparación. Puedes consultar el mismo envío de nuevo.",
+            "The dataset is being prepared. You can check the same handoff again.");
+        } else if (receipt.status === "revision_unavailable") {
+          status.textContent = tr("Los bytes de esta revisión no están disponibles.",
+            "The bytes for this revision are unavailable.");
+        } else {
+          status.textContent = unavailable;
+        }
+      } catch {
+        status.textContent = unavailable;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    return details;
+  }
+
   function fileRevisions(file, call) {
     const details = node("details", undefined, "external-references");
     details.lang = tr("es", "en");
@@ -531,6 +612,13 @@
             actions.append(keep);
           }
           content.append(actions);
+        }
+        for (const receipt of response.datasets) {
+          content.append(handoffLink(receipt, tr("Abrir conjunto de esta revisión", "Open dataset from this revision")));
+        }
+        const path = file.relative_path || file.source_path || "";
+        if (response.state === "available" && /\.(csv|tsv)$/i.test(path)) {
+          content.append(revisionDatasetSender(file, response.ref.revision, call, () => read(select.value)));
         }
         if (!response.derived.length) {
           content.append(node("p", tr("Ningún derivado registrado usa esta revisión.",

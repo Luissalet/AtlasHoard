@@ -108,6 +108,8 @@ Las herramientas cuyo esquema incluye `request_id` lo aceptan como valor opciona
 
 **Memoria central.** Desde **Memoria central** en el proyecto se puede consultar o publicar su referencia, la de un archivo registrado o la de un ancla. Atlas comparte la dirección estable, el título y el ámbito y conserva las fichas que ya existen.
 
+**Conjuntos por revisión.** En **Revisiones y sus derivados**, abre **Enviar revisión de tabla** y elige su columna clave. Atlas conserva los bytes del CSV o TSV y vincula el conjunto confirmado a esa revisión.
+
 **Conjuntos de datos.** Usa **Crear conjunto en Nightingale** en la ficha de un archivo tabular para enviar el original. La ficha de origen y las referencias guardadas del proyecto conservan los enlaces directos a los conjuntos. **Publicar origen** registra en la memoria central el vínculo del conjunto con este archivo.
 
 **Fuentes de cuaderno.** Usa **Añadir como fuente al cuaderno** desde una ficha para registrar el archivo original en una asignatura. Hypatia lo lee en su ubicación y se encarga de indexarlo.

@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 
 from .file_handoffs import FileHandoffs
 from .hoard_link import fam_know, fam_open, family
+from .outgoing_deliveries import OutgoingDeliveries
 from .revision_copies import RevisionCopies
 from .store import MAX_FILE_BYTES, StoreError, Workspace, app_id, canonical, search_text, text
 
@@ -32,11 +33,12 @@ def image_preview_type(path):
     return IMAGE_PREVIEWS.get(Path(path).suffix.lower())
 
 
-class CatalogueWorkspace(FileHandoffs, RevisionCopies, Workspace):
+class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Workspace):
     def __init__(self, data_dir, root):
         super().__init__(data_dir, root)
         with self.db:
             self._init_file_handoffs()
+            self._init_outgoing_deliveries()
             self.db.execute("""CREATE TABLE IF NOT EXISTS family_references (
                 project_id TEXT NOT NULL REFERENCES projects(id),
                 uri TEXT NOT NULL, locator TEXT NOT NULL, title TEXT NOT NULL,
@@ -89,6 +91,7 @@ class CatalogueWorkspace(FileHandoffs, RevisionCopies, Workspace):
             "atlas_study_card_create": self.study_card_create,
             "atlas_study_source_add": self.study_source_add,
             "atlas_file_dataset_create": self.file_dataset_create,
+            "atlas_file_dataset_send_revision": self.file_dataset_send_revision,
             "atlas_file_dataset_list": self.file_dataset_list,
             "atlas_file_dataset_publish": self.file_dataset_publish,
         }
@@ -283,6 +286,7 @@ class CatalogueWorkspace(FileHandoffs, RevisionCopies, Workspace):
                 "kept": kept, "size_bytes": selected["size"] if selected else None,
                 "ref": {"uri": source["uri"], "revision": revision}, "history": history,
                 "current": source["revision"] if source["exists"] else None,
+                "datasets": self._sent_file_rows(row["id"], "dataset_from_revision", revision) if revision else [],
                 "derived": [entry for entry in self.file_lineage(args, caller)["outputs"]
                             if entry["source_revision"] == revision],
             }
@@ -323,12 +327,17 @@ class CatalogueWorkspace(FileHandoffs, RevisionCopies, Workspace):
         with self._lock:
             file, project = self._file(args.get("file_id"), app_id(caller))
             source = self._file_view(file, project)
-        if not source["exists"]:
-            return {"ok": True, "state": "missing"}
-        if not source.get("table_preview"):
-            return {"ok": True, "state": "unsupported"}
-
         path = Path(source["path"])
+        suffix = path.suffix.lower()
+        if suffix not in (".csv", ".tsv"):
+            return {"ok": True, "state": "unsupported"}
+        if args.get("revision") is not None:
+            selection = self.file_revision(args, caller)
+            if selection["state"] != "available":
+                return {"ok": True, "state": "revision_unavailable"}
+            path, _, _ = self.download_source(file["id"], caller, selection["ref"]["revision"])
+        elif not source["exists"]:
+            return {"ok": True, "state": "missing"}
         excerpt = self._file_excerpt(path, 32768)
         if excerpt["state"] != "ready":
             return excerpt
@@ -336,7 +345,7 @@ class CatalogueWorkspace(FileHandoffs, RevisionCopies, Workspace):
         if truncated:
             last_line = max(sample.rfind("\n"), sample.rfind("\r"))
             sample = sample[:last_line + 1]
-        delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
+        delimiter = "\t" if suffix == ".tsv" else ","
         if sample and delimiter == ",":
             try:
                 delimiter = csv.Sniffer().sniff(sample, delimiters=",;").delimiter

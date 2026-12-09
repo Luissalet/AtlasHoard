@@ -16,13 +16,14 @@ DELIVERY = {
 WORK_FILE = field("object", properties={
     "upload_id": field(), "mime": field(), "sha256": field(), "size_bytes": field("integer"), "label": field(),
 }, required=["upload_id", "mime", "sha256", "size_bytes", "label"])
+FAMILY_COLUMN = field("object", properties={"name": field(), "type": field(), "unit": field()},
+                      required=["name", "type"])
 DESIGN_TABLE = field("object", properties={
     "table": field("object", properties={
         "file": FAMILY_REF, "mime": field(), "sha256": field(), "size_bytes": field("integer"),
     }, required=["file", "mime", "sha256", "size_bytes"]),
     "design": FAMILY_REF,
-    "columns": field("array", items=field("object", properties={"name": field(), "type": field(), "unit": field()},
-                                         required=["name", "type"])),
+    "columns": field("array", items=FAMILY_COLUMN),
 }, required=["table", "design", "columns"])
 RECIPE = {"recipe": field("object", description="Operation/version, model revision and options. Different recipes never share results."),
           "source_ids": field("array", items=field(), minItems=1, maxItems=20)}
@@ -97,6 +98,9 @@ def catalogue():
          {"result_id": field(), "source_id": field()}, ["result_id", "source_id"], False),
         ("atlas_file_dataset_create", "Create datasets in Nightingale from a registered tabular file. Save and return their family addresses on the source file and its project.",
          {"file_id": field()}, ["file_id"], False),
+        ("atlas_file_dataset_send_revision", "Keep and send a registered table revision to Nightingale with the row key and column schema. Persist its confirmed destination for the selected revision.",
+         {"file_id": field(), "revision": field(), "row_key": field(), "columns": field("array", items=FAMILY_COLUMN),
+          "flow_id": field(), "title": field()}, ["file_id", "row_key", "columns"], False),
         ("atlas_file_dataset_list", "List datasets recorded as outputs of the given Atlas file.",
          {"file_id": field()}, ["file_id"], True),
         ("atlas_file_dataset_publish", "Publish a derived_from relation from a recorded Nightingale dataset back to its Atlas source file. Create missing memory cards for both addresses.",
@@ -107,8 +111,8 @@ def catalogue():
          {"file_id": field(), "revision": field()}, ["file_id"], False),
         ("atlas_file_revision", "Resolve an observed revision of a file and find the registered outputs that used it. Refreshes the current revision and reports whether the selected bytes are still available.",
          {"file_id": field(), "revision": field()}, ["file_id"], False),
-        ("atlas_file_table_preview", "Read the header and up to twelve rows of a registered CSV or TSV. Reports missing, unsupported or unavailable input and indicates when the preview is partial.",
-         {"file_id": field()}, ["file_id"], True),
+        ("atlas_file_table_preview", "Read the header and up to twelve rows of a registered CSV or TSV. An optional revision selects retained bytes. Reports missing, unsupported or unavailable input and indicates when the preview is partial.",
+         {"file_id": field(), "revision": field()}, ["file_id"], False),
         ("atlas_file_preview", "Read the beginning of a registered UTF-8 or UTF-16 text file without updating its revision. Returns missing, unavailable or unsupported if a preview cannot be read.",
          {"file_id": field()}, ["file_id"], True),
         ("atlas_file_relink", "Point a registered file to an existing path inside its project after a move or rename. Keeps the file ID, URI and anchors, and records the current revision. Does not move the original.",

@@ -21,6 +21,8 @@ transformaciones y no modifica los originales.
 
 ## Vista previa de texto
 
+`register_work_file` recibe el sobre de entrega v1 con `payload.upload_id`, `mime`, `sha256`, `size_bytes` y `label`. Recupera la ficha del archivo subido al proyecto, coteja sus bytes y devuelve la URI y la revisión confirmada. `family_delivery_get` recupera el recibo por `request_id`. La ficha muestra las entregas y abre el origen con su localizador mediante `atlas_file_deliveries`.
+
 `atlas_file_revision` refresca la huella actual, resuelve una revisión por número o huella y muestra qué archivos derivados la usaron. Si se sustituyeron sus bytes, devuelve `revision_unavailable` y conserva los enlaces de procedencia.
 
 `atlas_file_download` admite `revision`. La ruta de descarga coteja esa huella antes de enviar los bytes. Sin `revision`, `atlas_file_download` devuelve el nombre original y la ruta HTTP local de descarga. Esa ruta entrega los bytes del archivo con la sesión o las credenciales de agente de Atlas.

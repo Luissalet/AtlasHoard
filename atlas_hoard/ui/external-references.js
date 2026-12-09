@@ -538,6 +538,35 @@
     return details;
   }
 
+  function fileDeliveries(file, call) {
+    const details = node("details", undefined, "external-references");
+    details.lang = tr("es", "en");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const list = node("ul", undefined, "reference-list");
+    details.append(node("summary", tr("Entregas de otras aplicaciones", "Deliveries from other apps")), status, list);
+    details.addEventListener("toggle", async () => {
+      if (!details.open) return;
+      status.textContent = tr("Consultando entregas…", "Looking up deliveries…");
+      list.replaceChildren();
+      try {
+        const response = await call("file_deliveries", {file_id:file.id});
+        for (const receipt of response.deliveries) {
+          const row = node("li");
+          const origin = node("a", tr("Abrir origen de la entrega", "Open delivery source"));
+          origin.href = familyAddress(receipt.details.origin);
+          row.append(node("p", receipt.details.label), origin, node("p", receipt.result.revision, "path"));
+          list.append(row);
+        }
+        status.textContent = response.deliveries.length ? "" :
+          tr("Todavía no hay entregas para este archivo.", "There are no deliveries for this file yet.");
+      } catch {
+        status.textContent = tr("No se pudieron leer las entregas.", "Could not read deliveries.");
+      }
+    });
+    return details;
+  }
+
   function datasetAction(file, call) {
     const panel = node("section");
     panel.lang = tr("es", "en");
@@ -633,7 +662,8 @@
       const file = detail.file;
       const actions = node("div", undefined, "reference-actions");
       if (file.exists) actions.append(fileDownload(file));
-      const controls = [actions, filePreview(file, call), fileLineage(file, call), fileRevisions(file, call), studySource(file, call)];
+      const controls = [actions, filePreview(file, call), fileLineage(file, call), fileRevisions(file, call),
+        fileDeliveries(file, call), studySource(file, call)];
       const path = file.relative_path || file.source_path || "";
       if (/\.(csv|tsv|xlsx|xlsm|parquet|json|jsonl|ndjson|sqlite|sqlite3|db)$/i.test(path)) {
         controls.push(datasetAction(file, call));

@@ -10,6 +10,7 @@ import json
 import os
 from urllib.parse import urlencode
 
+from .file_handoffs import FileHandoffs
 from .hoard_link import fam_know, fam_open, family
 from .store import MAX_FILE_BYTES, StoreError, Workspace, app_id, canonical, search_text, text
 
@@ -30,10 +31,11 @@ def image_preview_type(path):
     return IMAGE_PREVIEWS.get(Path(path).suffix.lower())
 
 
-class CatalogueWorkspace(Workspace):
+class CatalogueWorkspace(FileHandoffs, Workspace):
     def __init__(self, data_dir, root):
         super().__init__(data_dir, root)
         with self.db:
+            self._init_file_handoffs()
             self.db.execute("""CREATE TABLE IF NOT EXISTS family_references (
                 project_id TEXT NOT NULL REFERENCES projects(id),
                 uri TEXT NOT NULL, locator TEXT NOT NULL, title TEXT NOT NULL,
@@ -56,6 +58,9 @@ class CatalogueWorkspace(Workspace):
         handlers = {
             "atlas_files_discover": self.discover_files,
             "atlas_file_upload": self.file_upload,
+            "register_work_file": self.register_work_file,
+            "family_delivery_get": self.family_delivery_get,
+            "atlas_file_deliveries": self.file_deliveries,
             "atlas_files_register_batch": self.register_files,
             "atlas_file_relink": self.relink_file,
             "atlas_file_preview": self.file_preview,

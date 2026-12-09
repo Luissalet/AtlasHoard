@@ -5,6 +5,17 @@ def field(kind="string", **extra):
 
 PROJECT = {"project_id": field()}
 RECEIPT = {"request_id": field(maxLength=128)}
+FAMILY_REF = field("object", properties={"uri": field(), "locator": field(), "revision": field()},
+                   required=["uri", "revision"])
+DELIVERY = {
+    "v": field("integer", enum=[1]), "request_id": field(), "flow_id": field(),
+    "origin": FAMILY_REF, "project": FAMILY_REF,
+    "scope": field("object", properties={"sphere": field(), "project": field(), "world": field()},
+                   required=["sphere"]),
+}
+WORK_FILE = field("object", properties={
+    "upload_id": field(), "mime": field(), "sha256": field(), "size_bytes": field("integer"), "label": field(),
+}, required=["upload_id", "mime", "sha256", "size_bytes", "label"])
 RECIPE = {"recipe": field("object", description="Operation/version, model revision and options. Different recipes never share results."),
           "source_ids": field("array", items=field(), minItems=1, maxItems=20)}
 
@@ -55,6 +66,12 @@ def catalogue():
          ["project_id", "deck", "front", "back"], False),
         ("atlas_location", "Resolve a real shared or native Hoard folder. Save native files directly there; no file copy or proprietary container.",
          {**PROJECT, "area": field(enum=["shared", "hoard"]), "app": field()}, ["project_id"], True),
+        ("register_work_file", "Confirm an already uploaded file by its project, upload ID, size and digest. Return its Atlas URI and exact revision, and record a replayable family receipt.",
+         {**DELIVERY, "payload": WORK_FILE}, [*DELIVERY, "payload"], False),
+        ("family_delivery_get", "Recover an earlier confirmed family receipt by its request ID.",
+         {"request_id": field()}, ["request_id"], True),
+        ("atlas_file_deliveries", "List family receipts for a registered file, including its source, locator and delivered revision.",
+         {"file_id": field()}, ["file_id"], True),
         ("atlas_file_upload", "Upload and register a file in the project's shared folder. Send base64 bytes with a stable upload ID and consecutive byte offsets. The final chunk returns the registered file.",
          {**PROJECT, "upload_id": field(), "name": field(), "size": field("integer"), "offset": field("integer"), "data": field()},
          ["project_id", "upload_id", "name", "size", "offset"], False),

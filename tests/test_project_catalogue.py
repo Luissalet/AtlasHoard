@@ -996,3 +996,50 @@ def test_resolve_an_exact_revision_and_open_its_older_output(catalogue, headless
     panel.get_by_role("link", name="report.txt").click()
     page.locator("#file-details").get_by_role("heading", name="report.txt", exact=True).wait_for()
     page.close()
+
+
+def test_confirm_an_uploaded_file_and_recover_its_family_receipt(catalogue, headless, monkeypatch):
+    import base64
+    import hashlib
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    content = b"synthetic work file"
+    fingerprint = hashlib.sha256(content).hexdigest()
+    upload = mcp_call(base, token, "atlas_file_upload", {
+        "project_id": project["id"], "upload_id": "example-upload", "name": "example.txt",
+        "size": len(content), "offset": 0, "data": base64.b64encode(content).decode(),
+    })
+    file = upload["file"]
+    origin = {"uri": "hoard://example/note/demo", "locator": "section:overview", "revision": "1"}
+    envelope = {
+        "v": 1, "request_id": "example-work-receipt", "flow_id": "example-flow", "origin": origin,
+        "project": {"uri": f"hoard://atlas/project/{project['id']}", "revision": "1"},
+        "scope": {"sphere": "personal", "project": project["id"]},
+        "payload": {"upload_id": "example-upload", "mime": "text/plain", "sha256": fingerprint,
+                    "size_bytes": len(content), "label": "Synthetic delivery"},
+    }
+
+    receipt = mcp_call(base, token, "register_work_file", envelope)
+    assert receipt["status"] == "done"
+    assert receipt["result"] == {"uri": file["uri"], "revision": file["revision"]}
+    assert mcp_call(base, token, "register_work_file", envelope) == receipt
+    assert mcp_call(base, token, "family_delivery_get", {"request_id": envelope["request_id"]}) == receipt
+    mismatched = mcp_call(base, token, "register_work_file", {
+        **envelope, "payload": {**envelope["payload"], "label": "Different label"},
+    })
+    assert mismatched["status"] == "failed" and mismatched["code"] == "request_mismatch"
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?file=" + file["id"])
+    page.get_by_text("Deliveries from other apps", exact=True).click()
+    page.get_by_text("Synthetic delivery", exact=True).wait_for()
+    link = page.get_by_role("link", name="Open delivery source")
+    exact = origin["uri"] + "#section%3Aoverview"
+    assert exact in [link.get_attribute("href"), link.get_attribute("data-hoard-uri")] or (
+        link.get_attribute("data-hoard-uri") == origin["uri"] and
+        link.get_attribute("data-hoard-locator") == origin["locator"]
+    )
+    page.close()

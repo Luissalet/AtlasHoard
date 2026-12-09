@@ -9,6 +9,10 @@ transformaciones y no modifica los originales.
 
 `atlas_files_discover` devuelve las rutas relativas sin registrar de la carpeta compartida o nativa elegida. `atlas_files_register_batch` recibe esas rutas y devuelve los archivos registrados y los errores por archivo. Repetir una ruta conserva el identificador original. Las dos herramientas están disponibles por API y MCP.
 
+## Vista previa de texto
+
+`atlas_file_preview` devuelve el comienzo de un archivo registrado en UTF-8 o UTF-16 y señala si el fragmento está truncado. Informa cuando falta el archivo, no se puede leer o su formato no tiene vista previa. La consulta conserva la revisión registrada.
+
 ## Recuperar archivos movidos
 
 `atlas_file_relink` reasocia un archivo registrado con una ruta existente dentro del mismo proyecto. Conserva su ID, URI, anclas y revisiones. Si cambió el contenido, registra la revisión actual y vuelve a resolver las anclas. Los archivos permanecen en sus ubicaciones en disco.

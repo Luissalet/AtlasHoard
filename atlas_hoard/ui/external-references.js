@@ -138,6 +138,53 @@
     return section;
   }
 
+  function filePreview(fileId, call) {
+    const details = node("details");
+    details.lang = tr("es", "en");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const content = node("div", undefined, "table-wrap");
+    content.setAttribute("data-hoard-links", "off");
+    const excerpt = node("pre");
+    content.append(excerpt);
+    content.hidden = true;
+    details.append(node("summary", tr("Vista previa de texto", "Text preview")), status, content);
+    let loadId = 0;
+    details.addEventListener("toggle", async () => {
+      if (!details.open) return;
+      const requestId = ++loadId;
+      content.hidden = true;
+      status.textContent = tr("Leyendo vista previa…", "Loading preview…");
+      try {
+        const response = await call("file_preview", {file_id:fileId});
+        if (requestId !== loadId) return;
+        const messages = {
+          missing:tr("El archivo no está en su ruta.", "The file is missing from its path."),
+          unavailable:tr("No se pudo leer el archivo.", "The file could not be read."),
+          unsupported:tr("Este archivo no tiene vista previa de texto.", "This file has no text preview."),
+        };
+        if (response.state !== "ready") {
+          status.textContent = messages[response.state];
+          return;
+        }
+        excerpt.textContent = response.text;
+        content.hidden = !response.text;
+        status.textContent = response.truncated
+          ? tr("Se muestra el comienzo del archivo.", "Showing the beginning of the file.")
+          : response.text ? "" : tr("El archivo está vacío.", "The file is empty.");
+      } catch {
+        if (requestId === loadId) status.textContent = tr("No se pudo leer el archivo.", "The file could not be read.");
+      }
+    });
+    return details;
+  }
+
+  function attachFilePreview(call) {
+    const card = document.getElementById?.("file-details");
+    const detail = typeof fileDetails !== "undefined" ? fileDetails : null;
+    if (card && detail?.file) card.querySelector(".file-header").after(filePreview(detail.file.id, call));
+  }
+
   function attachFileRelink(view, call, refresh) {
     const card = document.getElementById?.("file-details");
     const detail = typeof fileDetails !== "undefined" ? fileDetails : null;
@@ -305,6 +352,7 @@
     const project=view.project;
     rememberOpened(view);
     attachFileRelink(view, call, refresh);
+    attachFilePreview(call);
     let draft=drafts.get(project.id);
     if(!draft){draft={values:defaults(project),open:false,saving:false,requestId:null,error:""};drafts.set(project.id,draft);}
     const panel=node("section",undefined,"external-references");panel.setAttribute("aria-label","Referencias externas del proyecto");
@@ -811,7 +859,7 @@
           const row = node("li");
           const link = node("a", file.title, "path");
           link.href = "/?file=" + encodeURIComponent(file.id);
-          row.append(link, node("p", file.project, "muted"), copyAddressButton(file.uri, status));
+          row.append(link, node("p", file.project, "muted"), copyAddressButton(file.uri, status), filePreview(file.id, call));
           if (!file.exists) row.append(node("small", tr("No encontrado en disco", "Missing from disk")));
           hits.append(row);
         }

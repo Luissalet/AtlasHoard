@@ -1,6 +1,7 @@
 """Catalogue operations over existing project folders and registered files."""
 
 from pathlib import Path
+import codecs
 import hashlib
 import json
 import os
@@ -23,6 +24,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_files_discover": self.discover_files,
             "atlas_files_register_batch": self.register_files,
             "atlas_file_relink": self.relink_file,
+            "atlas_file_preview": self.file_preview,
             "atlas_catalogue_search": self.search_catalogue,
             "atlas_project_attention": self.project_attention,
             "atlas_family_references": self.family_references,
@@ -83,6 +85,30 @@ class CatalogueWorkspace(Workspace):
             except (StoreError, OSError) as exc:
                 errors.append({"relative_path": path, "error": str(exc)})
         return {"ok": True, "files": files, "errors": errors}
+
+    def file_preview(self, args, caller):
+        with self._lock:
+            file, project = self._file(args.get("file_id"), app_id(caller))
+            source = self._file_view(file, project)
+        if not source["exists"]:
+            return {"ok": True, "state": "missing"}
+        limit = 8192
+        try:
+            with Path(source["path"]).open("rb") as stream:
+                raw = stream.read(limit + 1)
+        except FileNotFoundError:
+            return {"ok": True, "state": "missing"}
+        except OSError:
+            return {"ok": True, "state": "unavailable"}
+        truncated = len(raw) > limit
+        encoding = "utf-16" if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "utf-8-sig"
+        try:
+            preview = codecs.getincrementaldecoder(encoding)().decode(raw[:limit], final=not truncated)
+        except UnicodeDecodeError:
+            return {"ok": True, "state": "unsupported"}
+        if "\x00" in preview:
+            return {"ok": True, "state": "unsupported"}
+        return {"ok": True, "state": "ready", "text": preview, "truncated": truncated}
 
     def relink_file(self, args, caller):
         caller = app_id(caller)

@@ -431,3 +431,27 @@ def test_catalogue_search_address_restores_the_results_on_back(catalogue, headle
     assert page.get_by_label("Title or path").input_value() == "sketch"
     assert page.get_by_role("link", name="Home sketch").count() == 0
     assert page.url == search_url
+
+
+def test_text_preview_opens_inside_the_search_result(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    text = "Invented inventory note"
+    path = Path(project["shared_path"]) / "sketch.txt"
+    path.write_text(text, encoding="utf-8")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/sketch.txt",
+    })["file"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.set_default_timeout(10000)
+    page.goto(base)
+    page.get_by_text("Find files across projects", exact=True).click()
+    page.get_by_label("Title or path").fill("sketch")
+    page.get_by_role("button", name="Search files", exact=True).click()
+    page.get_by_text("Text preview", exact=True).click()
+    page.get_by_text(text, exact=True).wait_for()
+    assert page.locator("#file-details").count() == 0
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    result = mcp_call(base, token, "atlas_file_preview", {"file_id": file["id"]})
+    assert result == {"ok": True, "state": "ready", "text": text, "truncated": False}

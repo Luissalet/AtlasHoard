@@ -786,12 +786,21 @@
     section.append(form, status, hits, more);
     marker.after(section);
     let offset = 0, filters;
+    const saved = new URLSearchParams(location.search);
+    const queryParam = "catalogue";
+    const sphereParam = "catalogue_scope";
+    const availabilityParam = "catalogue_availability";
 
     async function search(replace) {
       if (replace) {
         offset = 0;
-        filters = {query:query.value, sphere:sphere.value, availability:availability.value};
+        filters = {query:query.value, sphere:sphere.value, availability:availability.value || "all"};
         hits.replaceChildren();
+        const address = new URL(location.pathname, location.href);
+        address.searchParams.set(queryParam, filters.query);
+        if (filters.sphere) address.searchParams.set(sphereParam, filters.sphere);
+        if (filters.availability !== "all") address.searchParams.set(availabilityParam, filters.availability);
+        history.replaceState(history.state, "", address);
       }
       submit.disabled = more.disabled = true;
       status.textContent = tr("Buscando archivos…", "Looking for files…");
@@ -824,6 +833,13 @@
       search(true);
     });
     more.addEventListener("click", () => search(false));
+    if (saved.has(queryParam)) {
+      query.value = saved.get(queryParam);
+      sphere.value = saved.get(sphereParam) || "";
+      availability.value = saved.get(availabilityParam) || "all";
+      section.open = true;
+      search(true);
+    }
   }
 
 

@@ -401,3 +401,33 @@ def test_save_related_suggestion_with_its_locator(catalogue, headless, monkeypat
     page.get_by_text("Relacionado guardado en el proyecto.", exact=True).wait_for(timeout=3000)
     expected = {key: second[key] for key in ("uri", "title", "locator")}
     assert mcp_call(base, token, "atlas_family_references", {"project_id": project["id"]})["references"] == [expected]
+
+
+def test_catalogue_search_address_restores_the_results_on_back(catalogue, headless):
+    store, base, _ = catalogue
+    for sphere, title in (("personal", "Home sketch"), ("work", "Office sketch")):
+        project = store.dispatch("atlas_project_create", {"name": title, "sphere": sphere})["project"]
+        path = Path(project["shared_path"]) / "sketch.txt"
+        path.write_text("Example", encoding="utf-8")
+        store.dispatch("atlas_file_register", {
+            "project_id": project["id"], "relative_path": "shared/sketch.txt", "title": title,
+        })
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.set_default_timeout(10000)
+    page.goto(base)
+    page.get_by_text("Find files across projects", exact=True).click()
+    page.get_by_label("Title or path").fill("sketch")
+    page.get_by_text("Filters", exact=True).click()
+    page.get_by_label("Scope", exact=True).select_option("work")
+    page.get_by_role("button", name="Search files", exact=True).click()
+    page.get_by_text("Results: 1.", exact=True).wait_for()
+    search_url = page.url
+    assert "catalogue=sketch" in search_url and "catalogue_scope=work" in search_url
+    page.get_by_role("link", name="Office sketch").click()
+    page.locator("#file-details").get_by_role("heading", name="Office sketch").wait_for()
+    page.go_back()
+    page.get_by_role("link", name="Office sketch").wait_for()
+    assert page.get_by_label("Title or path").input_value() == "sketch"
+    assert page.get_by_role("link", name="Home sketch").count() == 0
+    assert page.url == search_url

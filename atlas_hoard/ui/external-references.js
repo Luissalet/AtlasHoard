@@ -308,11 +308,56 @@
     return details;
   }
 
+  function fileLineage(file, call) {
+    const details = node("details", undefined, "external-references");
+    details.lang = tr("es", "en");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const content = node("div");
+    details.append(node("summary", tr("Origen y derivados", "Sources and derived files")), status, content);
+
+    function showLinks(title, entries, direction) {
+      if (!entries.length) return;
+      const list = node("ul", undefined, "reference-list");
+      for (const entry of entries) {
+        const neighbor = entry[direction];
+        const row = node("li");
+        const link = node("a", neighbor.title);
+        link.href = "/?file=" + encodeURIComponent(neighbor.id);
+        row.append(link, node("p", entry.operation + " · v" + entry.version, "muted"));
+        if (!neighbor.exists) row.append(node("p", tr("No encontrado en disco", "Missing from disk"), "muted"));
+        list.append(row);
+      }
+      content.append(node("h3", title), list);
+    }
+
+    details.addEventListener("toggle", async () => {
+      if (!details.open) return;
+      content.setAttribute("aria-busy", "true");
+      status.textContent = tr("Consultando la procedencia…", "Looking up file lineage…");
+      try {
+        const result = await call("file_lineage", {file_id:file.id});
+        content.replaceChildren();
+        showLinks(tr("Archivos de origen", "Source files"), result.origins, "source");
+        showLinks(tr("Archivos derivados", "Derived files"), result.outputs, "output");
+        status.textContent = result.origins.length || result.outputs.length ? "" :
+          tr("Este archivo aún no está vinculado a un resultado reutilizable.", "This file is not linked to any reusable result yet.");
+      } catch {
+        status.textContent = tr("No se pudo consultar la procedencia. Vuelve a abrir la sección.", "Could not load file lineage. Reopen this section to retry.");
+      } finally {
+        content.removeAttribute("aria-busy");
+      }
+    });
+    return details;
+  }
+
   function attachFileActions(call) {
     const card = document.getElementById?.("file-details");
     const detail = typeof fileDetails !== "undefined" ? fileDetails : null;
     if (card && detail?.file) {
-      card.querySelector(".file-header").after(filePreview(detail.file.id, call), studySource(detail.file, call));
+      card.querySelector(".file-header").after(
+        filePreview(detail.file.id, call), fileLineage(detail.file, call), studySource(detail.file, call)
+      );
     }
   }
 

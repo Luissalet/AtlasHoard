@@ -61,6 +61,8 @@ def catalogue():
          {**PROJECT, "relative_paths": field("array", items=field()), "app": field()}, ["project_id", "relative_paths"], False),
         ("atlas_file_register", "Register a file already saved inside the project. Hashes it; never modifies or copies its contents.",
          {**PROJECT, "relative_path": field(), "app": field(), "title": field(), **RECEIPT}, ["project_id", "relative_path"], False),
+        ("atlas_file_lineage", "List the registered origins and produced outputs linked to an Atlas file, with operations, versions and recorded revisions.",
+         {"file_id": field()}, ["file_id"], True),
         ("atlas_file_preview", "Read the beginning of a registered UTF-8 or UTF-16 text file without updating its revision. Returns missing, unavailable or unsupported if a preview cannot be read.",
          {"file_id": field()}, ["file_id"], True),
         ("atlas_file_relink", "Point a registered file to an existing path inside its project after a move or rename. Keeps the file ID, URI and anchors, and records the current revision. Does not move the original.",

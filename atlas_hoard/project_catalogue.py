@@ -35,6 +35,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_files_register_batch": self.register_files,
             "atlas_file_relink": self.relink_file,
             "atlas_file_preview": self.file_preview,
+            "atlas_file_lineage": self.file_lineage,
             "atlas_catalogue_search": self.search_catalogue,
             "atlas_catalogue_pins": self.catalogue_pins,
             "atlas_catalogue_pin": self.catalogue_pin,
@@ -214,6 +215,41 @@ class CatalogueWorkspace(Workspace):
         if "\x00" in preview:
             return {"ok": True, "state": "unsupported"}
         return {"ok": True, "state": "ready", "text": preview, "truncated": truncated}
+
+    def file_lineage(self, args, caller):
+        caller = app_id(caller)
+        with self._lock:
+            selected, project = self._file(args.get("file_id"), caller)
+            summaries = {}
+
+            def summary(file_id):
+                if file_id not in summaries:
+                    row, _ = self._file(file_id, caller, project["id"])
+                    view = self._file_view(row, project)
+                    summaries[file_id] = {**self._attention_file(view), "exists": view["exists"]}
+                return summaries[file_id]
+
+            origins, outputs = [], []
+            rows = self.db.execute(
+                "SELECT * FROM results WHERE project_id=? ORDER BY created DESC, id",
+                (project["id"],),
+            )
+            for result in rows:
+                output_id = result["output_id"]
+                sources = json.loads(result["sources"])
+                is_output = output_id == selected["id"]
+                selected_sources = sources if is_output else [source for source in sources if source["id"] == selected["id"]]
+                if not selected_sources:
+                    continue
+                recipe = json.loads(result["recipe"])
+                target = origins if is_output else outputs
+                for source in selected_sources:
+                    target.append({
+                        "result_id": result["id"], "operation": recipe["operation"], "version": recipe["version"],
+                        "source": summary(source["id"]), "source_revision": source["revision"],
+                        "output": summary(output_id), "output_revision": result["output_revision"],
+                    })
+            return {"ok": True, "file_id": selected["id"], "origins": origins, "outputs": outputs}
 
     def relink_file(self, args, caller):
         caller = app_id(caller)

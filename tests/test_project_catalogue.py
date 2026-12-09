@@ -627,3 +627,36 @@ def test_add_cross_project_search_result_as_a_reference(catalogue, headless):
     args = {"project_id": destination["id"]}
     assert mcp_call(base, token, "atlas_family_references", args)["references"] == [expected]
     assert mcp_call(base, token, "atlas_files_search", args)["files"] == []
+
+
+def test_file_lineage_opens_sources_and_derived_outputs(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    for name in ("source.txt", "render.txt"):
+        (folder / name).write_text("Example input or result", encoding="utf-8")
+    source = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/source.txt"})["file"]
+    output = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/render.txt"})["file"]
+    result = store.dispatch("atlas_derived_publish", {
+        **args, "source_ids": [source["id"]], "source_revisions": {source["id"]: source["revision"]},
+        "output_id": output["id"], "recipe": {"operation": "example", "version": "1"},
+    })
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?file=" + output["id"])
+    page.get_by_text("Sources and derived files", exact=True).click()
+    panel = page.locator("details").filter(has=page.get_by_text("Sources and derived files", exact=True))
+    panel.get_by_role("heading", name="Source files").wait_for()
+    panel.get_by_role("link", name="source.txt").click()
+    page.locator("#file-details").get_by_role("heading", name="source.txt").wait_for()
+    page.get_by_text("Sources and derived files", exact=True).click()
+    panel.get_by_role("heading", name="Derived files").wait_for()
+    assert panel.get_by_role("link", name="render.txt").get_attribute("href") == "/?file=" + output["id"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    lineage = mcp_call(base, token, "atlas_file_lineage", {"file_id": output["id"]})
+    edge, = lineage["origins"]
+    assert edge["result_id"] == result["id"]
+    assert edge["source_revision"] == source["revision"] and edge["output_revision"] == output["revision"]

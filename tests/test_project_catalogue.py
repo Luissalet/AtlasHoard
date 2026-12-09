@@ -110,7 +110,13 @@ def test_search_files_across_projects_and_open_the_exact_hit(catalogue, headless
     page.get_by_label("Title or path").fill("sketch")
     page.get_by_role("button", name="Search files", exact=True).click()
     page.get_by_text("Results: 2.", exact=True).wait_for()
-    page.get_by_role("link", name="Office models sketch").click()
+    office_link = page.get_by_role("link", name="Office models sketch")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    office_link.locator("..").get_by_role("button", name="Copy address", exact=True).click()
+    page.get_by_text("Address copied.", exact=True).wait_for()
+    expected = "hoard://atlas/file/" + office_link.get_attribute("href").split("=")[1]
+    assert page.evaluate("navigator.clipboard.readText()") == expected
+    office_link.click()
     page.locator("#file-details").get_by_role("heading", name="Office models sketch").wait_for()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 

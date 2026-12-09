@@ -5,10 +5,25 @@
   let activePanel = null, activeDraft = null, activeProject = null;
   const node = (tag, text, cls) => { const el=document.createElement(tag); if(text!==undefined)el.textContent=text; if(cls)el.className=cls; return el; };
   const defaults = project => ({source_path:"", title:"", app:project.owner});
+  const english = () => document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
+  const tr = (es, en) => english() ? en : es;
+
+  function copyAddressButton(address, status) {
+    const button = node("button", tr("Copiar dirección", "Copy address"), "quiet");
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(address);
+        status.textContent = tr("Dirección copiada.", "Address copied.");
+      } catch {
+        status.textContent = tr("No se pudo copiar la dirección.", "Could not copy the address.");
+      }
+    });
+    return button;
+  }
+
   const discoveries = new Map();
   function fileDiscovery(project, call, refresh) {
-    const english = document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
-    const tr = (es, en) => english ? en : es;
     const state = discoveries.get(project.id) || {folder:"shared", paths:[], selected:new Set(), status:"", busy:false};
     discoveries.set(project.id, state);
     const section = node("section", undefined, "external-references");
@@ -204,8 +219,6 @@
 
 
   function familyReferences(project, call) {
-    const english = document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
-    const tr = (es, en) => english ? en : es;
     const project_id = project.id;
     const details = node("details", undefined, "external-references");
     details.append(node("summary", tr("Enlaces guardados de la familia", "Saved family links")));
@@ -258,7 +271,7 @@
             }
           });
           const line = node("div", undefined, "reference-actions");
-          line.append(link, remove);
+          line.append(link, copyAddressButton(address, status), remove);
           row.append(line);
           list.append(row);
         }
@@ -291,8 +304,6 @@
   }
 
   function centralMemory(view, call) {
-    const english = document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
-    const tr = (es, en) => english ? en : es;
     const details = node("details", undefined, "external-references");
     details.append(node("summary", tr("Memoria central", "Central memory")));
     const label = node("label", tr("Elemento que se va a compartir", "Item to share"));
@@ -363,8 +374,6 @@
   }
 
   function studyCard(view, call) {
-    const english = document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
-    const tr = (es, en) => english ? en : es;
     const details = node("details", undefined, "external-references");
     details.append(node("summary", tr("Crear una tarjeta de estudio", "Create a study card")));
     const form = node("form", undefined, "derived-form");
@@ -423,8 +432,6 @@
   function installCatalogueSearch() {
     const marker = document.getElementById("project-filter-status");
     if (!marker) return;
-    const english = document.documentElement.lang.startsWith("en") || navigator.language.startsWith("en");
-    const tr = (es, en) => english ? en : es;
     const section = node("details", undefined, "external-references");
     section.append(node("summary", tr("Buscar archivos en todos los proyectos", "Find files across projects")));
     const form = node("form", undefined, "project-filter");
@@ -480,7 +487,7 @@
           const row = node("li");
           const link = node("a", file.title, "path");
           link.href = "/?file=" + encodeURIComponent(file.id);
-          row.append(link, node("p", file.project, "muted"));
+          row.append(link, node("p", file.project, "muted"), copyAddressButton(file.uri, status));
           if (!file.exists) row.append(node("small", tr("No encontrado en disco", "Missing from disk")));
           hits.append(row);
         }
@@ -528,10 +535,9 @@
     } catch {
       recentItems = [];
     }
-    const english = document.documentElement.lang.startsWith("en") || navigator.language.startsWith("en");
     recentPanel = node("details", undefined, "external-references");
     recentList = node("ul", undefined, "reference-list");
-    recentPanel.append(node("summary", english ? "Recently opened" : "Abiertos recientemente"), recentList);
+    recentPanel.append(node("summary", tr("Abiertos recientemente", "Recently opened")), recentList);
     marker.after(recentPanel);
     showRecentItems();
   }

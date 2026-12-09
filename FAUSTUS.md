@@ -17,7 +17,7 @@ transformaciones y no modifica los originales.
 
 `atlas_catalogue_search` busca archivos registrados por título o ruta entre los proyectos accesibles. Acepta filtros de ámbito y presencia en disco. Devuelve 20 fichas por página con la URI de cada archivo. Pasa `offset` para avanzar. En el resultado se puede copiar la URI o abrir su ficha.
 
-La lista **Abiertos recientemente** conserva las direcciones de proyectos y fichas de archivo en el navegador.
+La lista **Abiertos recientemente** conserva las direcciones de proyectos y fichas de archivo en el navegador. En la vista Archivos, los accesos junto al título llevan a las herramientas del proyecto y sitúan el foco en el primer control de la acción.
 
 ## Anclas multimodales
 

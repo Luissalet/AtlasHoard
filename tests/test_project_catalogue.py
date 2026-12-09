@@ -327,3 +327,17 @@ def test_find_a_family_item_and_save_its_exact_address(catalogue, headless, monk
     assert mcp_call(base, token, "atlas_family_search", {**args, "query": "design"})["items"][0]["locator"] == expected["locator"]
     assert recalled == [("design", {"sphere": "work"})] * 2
     assert opened == [(expected["uri"], expected["locator"])]
+
+
+def test_project_shortcuts_open_and_focus_the_destination_at_390px(catalogue, headless):
+    store, base, _ = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    nav = page.get_by_role("navigation", name="Accesos del proyecto")
+    nav.get_by_role("button", name="Buscar en la familia").click()
+    assert page.get_by_label("Buscar en la familia").evaluate("(el) => el === document.activeElement")
+    nav.get_by_role("button", name="Abrir memoria central").click()
+    assert page.get_by_label("Elemento que se va a compartir").evaluate("(el) => el === document.activeElement")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

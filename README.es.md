@@ -30,6 +30,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - Un buscador en la barra lateral filtra proyectos por nombre y objetivo (todas las palabras, sin distinguir mayúsculas ni acentos), estado y esfera, sin perder los formularios abiertos.
 
 - **Abiertos recientemente** conserva accesos directos a proyectos y fichas de archivo en el mismo navegador.
+- Los **Accesos del proyecto** en la vista Archivos llevan al registro en lote, la búsqueda de familia, la memoria central, las fuentes externas y las tarjetas de estudio.
 
 **Archivos**
 - **Registrar archivo** pide una ruta relativa como `shared/portada.png` y un título descriptivo opcional. Registrar una ruta existente conserva su ID y actualiza la revisión. Cada archivo tiene un ID, una URI `hoard://atlas/file/<id>`, una revisión SHA-256 y un tamaño.
@@ -50,9 +51,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 
 **Contexto**
 - `atlas_context` prepara un contexto acotado con el objetivo, el ámbito, los participantes y hasta veinte referencias a archivos seleccionados. Actualiza sus revisiones y devuelve metadatos. El campo `trust` indica al agente que use el contenido de los archivos únicamente como material de trabajo y lo excluye como fuente de instrucciones.
-- En - **Abiertos recientemente** conserva accesos directos a proyectos y fichas de archivo en el mismo navegador.
-
-**Archivos**, **Preparar referencias** permite seleccionar archivos registrados del proyecto, incluidas las referencias externas, y copiar o descargar el JSON que devuelve Atlas. Con la selección vacía exporta solo el contexto del proyecto.
+- En **Archivos**, **Preparar referencias** permite seleccionar archivos registrados del proyecto, incluidas las referencias externas, y copiar o descargar el JSON que devuelve Atlas. Con la selección vacía exporta solo el contexto del proyecto.
 
 ## Cómo arrancarlo
 

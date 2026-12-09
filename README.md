@@ -30,6 +30,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - A sidebar search filters projects by name and goal (all words, ignoring case and accents), state and sphere, without losing open forms.
 
 - **Recently opened** keeps direct links to projects and file cards in the same browser.
+- **Project shortcuts** in the Files view jump to batch registration, family search, central memory, external sources and study cards.
 
 **Files**
 - **Registrar archivo** takes a relative path such as `shared/cover.png` and an optional descriptive title. Registering an existing path keeps its ID and refreshes the revision. Files get an ID, a `hoard://atlas/file/<id>` URI, a SHA-256 revision and a size.

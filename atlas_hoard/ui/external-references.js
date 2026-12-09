@@ -200,6 +200,26 @@
     });
   }
 
+  function attachProjectShortcuts(destinations) {
+    const heading = document.getElementById?.("project-title");
+    if (!heading) return;
+    const nav = node("nav", undefined, "reference-actions");
+    nav.lang = tr("es", "en");
+    nav.setAttribute("aria-label", tr("Accesos del proyecto", "Project shortcuts"));
+    for (const [label, target, selector] of destinations) {
+      const shortcut = node("button", label, "quiet");
+      shortcut.type = "button";
+      shortcut.addEventListener("click", () => {
+        if (target.localName === "details") target.open = true;
+        const control = target.querySelector(selector);
+        control.focus({preventScroll:true});
+        control.scrollIntoView({block:"center"});
+      });
+      nav.append(shortcut);
+    }
+    heading.append(nav);
+  }
+
   function snapshot() {
     if (!activePanel?.isConnected || !activeDraft?.open) return null;
     return {form:"file_link_source", mode:"create", project_id:activeProject, fields:{...activeDraft.values}};
@@ -276,8 +296,18 @@
       });
       buttons.append(copyButton,check);item.append(buttons,feedback);list.append(item);
     }
-    panel.append(list, fileDiscovery(project, call, refresh), familyReferences(project, call),
-      centralMemory(view, call), studyCard(view, call));
+    const discovery = fileDiscovery(project, call, refresh);
+    const links = familyReferences(project, call);
+    const memory = centralMemory(view, call);
+    const cards = studyCard(view, call);
+    panel.append(list, discovery, links, memory, cards);
+    attachProjectShortcuts([
+      [tr("Registro en lote", "Batch registration"), discovery, "select"],
+      [tr("Buscar en la familia", "Search across the family"), links, 'input[type="search"]'],
+      [tr("Abrir memoria central", "Open central memory"), memory, "select"],
+      [tr("Fuentes externas", "External sources"), panel, "button"],
+      [tr("Tarjeta de estudio", "Study card"), cards, "input"],
+    ]);
     return panel;
   }
 

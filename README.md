@@ -44,6 +44,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Family handoffs** shows pending, unconfirmed and completed sends from the file. Check or resume the same request after returning to the card, and open the confirmed result.
 - **Deliveries from other apps** shows the source and confirmed fingerprint of each received file. A family app can confirm an already uploaded file and recover the same receipt. Design table receipts also show the exact design revision, its link and the column names.
 - **Revisions and their outputs** shows the observed file fingerprints, the results built from the selected revision, and a download when its bytes are still available. **Keep revision** saves those bytes in Atlas storage so the exact download survives edits to the original. **Copy revision link** opens the selected fingerprint and its outputs directly in Atlas.
+- **Create and open working copy** registers fresh shared bytes from the selected revision. The source revision and the new file link to each other.
 - **Compare revisions** shows added and removed lines from two available text revisions. A notice identifies a partial comparison or missing bytes.
 - **Table preview** displays the header and first rows of a CSV or TSV from its search result or file card.
 - **Text preview** shows the beginning of a registered UTF-8 or UTF-16 file from a search result or its file card.

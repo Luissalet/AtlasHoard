@@ -459,9 +459,14 @@
       try {
         const result = await call("file_lineage", {file_id:file.id});
         content.replaceChildren();
+        if (result.copied_from) {
+          const origin = node("a", tr("Abrir revisión de origen de la copia", "Open the copy's source revision"));
+          origin.href = result.copied_from.view_url;
+          content.append(origin);
+        }
         showLinks(tr("Archivos de origen", "Source files"), result.origins, "source");
         showLinks(tr("Archivos derivados", "Derived files"), result.outputs, "output");
-        status.textContent = result.origins.length || result.outputs.length ? "" :
+        status.textContent = result.copied_from || result.origins.length || result.outputs.length ? "" :
           tr("Este archivo aún no está vinculado a un resultado reutilizable.", "This file is not linked to any reusable result yet.");
       } catch {
         status.textContent = tr("No se pudo consultar la procedencia. Vuelve a abrir la sección.", "Could not load file lineage. Reopen this section to retry.");
@@ -662,7 +667,24 @@
           const download = node("a", tr("Descargar esta revisión", "Download this revision"));
           download.href = response.download_url;
           download.download = "";
-          actions.append(download);
+          const copy = node("button", tr("Crear y abrir copia de trabajo", "Create and open working copy"), "quiet");
+          copy.type = "button";
+          let requestId;
+          copy.addEventListener("click", async () => {
+            copy.disabled = true;
+            status.textContent = tr("Creando copia de trabajo…", "Creating a working copy…");
+            try {
+              requestId ||= crypto.randomUUID();
+              const result = await call("file_revision_copy", {
+                file_id:file.id, revision:response.ref.revision, request_id:requestId,
+              });
+              location.assign("/?file=" + encodeURIComponent(result.file.id));
+            } catch {
+              status.textContent = tr("No se pudo crear la copia de trabajo.", "Could not create the working copy.");
+              copy.disabled = false;
+            }
+          });
+          actions.append(download, copy);
           if (!response.kept) {
             const keep = node("button", tr("Conservar revisión", "Keep revision"), "quiet");
             keep.type = "button";
@@ -684,6 +706,11 @@
         content.append(actions);
         if (selected && response.history.length > 1) {
           content.append(revisionComparison(file, selected, response.history, call));
+        }
+        for (const copy of response.copies) {
+          const link = node("a", tr(`Abrir copia de trabajo · ${copy.title}`, `Open working copy · ${copy.title}`));
+          link.href = "/?file=" + encodeURIComponent(copy.id);
+          content.append(link);
         }
         for (const receipt of response.datasets) {
           content.append(handoffLink(receipt, tr("Abrir conjunto de esta revisión", "Open dataset from this revision")));

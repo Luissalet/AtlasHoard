@@ -44,6 +44,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - **Envíos de la familia** muestra los envíos pendientes, sin confirmar y confirmados del archivo. Desde la ficha se puede retomar el mismo encargo y abrir el resultado confirmado.
 - **Entregas de otras aplicaciones** muestra el origen y la huella confirmada de cada archivo recibido. Una aplicación de la familia puede confirmar un archivo ya subido y recuperar el mismo recibo. Los recibos de tablas de diseño muestran también la revisión del diseño, su enlace y los nombres de las columnas.
 - **Revisiones y sus derivados** muestra las huellas observadas, abre los resultados hechos con la revisión seleccionada y ofrece descargarla cuando sus bytes siguen disponibles. **Conservar revisión** guarda esos bytes en Atlas para poder descargarlos después de editar el original. **Copiar enlace de revisión** lleva directamente a esa huella y a sus derivados.
+- **Crear y abrir copia de trabajo** registra un archivo compartido con los bytes de la revisión elegida. La revisión de origen y el archivo nuevo conservan enlaces entre sí.
 - **Comparar revisiones** muestra las líneas añadidas y retiradas entre dos revisiones de texto. Informa cuando la comparación es parcial o faltan bytes.
 - **Vista previa de tabla** muestra el encabezado y las primeras filas de un CSV o TSV desde el resultado de búsqueda o la ficha.
 - **Vista previa de texto** muestra el comienzo de un archivo registrado en UTF-8 o UTF-16 desde su ficha o desde un resultado de búsqueda.

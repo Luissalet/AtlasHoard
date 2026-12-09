@@ -31,6 +31,8 @@ transformaciones y no modifica los originales.
 
 `atlas_file_revision` refresca la huella actual, resuelve una revisión por número o huella y muestra qué archivos derivados la usaron. Si se sustituyeron sus bytes, devuelve `revision_unavailable` y conserva los enlaces de procedencia. `view_url` abre la ficha con esa revisión seleccionada, aunque sus bytes ya no estén disponibles.
 
+`atlas_file_revision_copy` crea un archivo registrado en la carpeta compartida con los bytes exactos de una revisión disponible. Devuelve la copia y el enlace a su revisión de origen. `atlas_file_revision` lista las copias registradas y `atlas_file_lineage` muestra el origen de la copia.
+
 `atlas_file_revision_compare` admite `before` y `after` por número o huella. Compara los primeros 32 KiB de texto y devuelve las líneas con sus diferencias. Indica si la vista es parcial o qué lado ya no está disponible.
 
 `atlas_file_download` admite `revision`. La ruta de descarga coteja esa huella antes de enviar los bytes. Sin `revision`, `atlas_file_download` devuelve el nombre original y la ruta HTTP local de descarga. Esa ruta entrega los bytes del archivo con la sesión o las credenciales de agente de Atlas.

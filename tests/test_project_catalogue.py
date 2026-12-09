@@ -1359,3 +1359,36 @@ def test_compare_a_kept_text_revision_with_the_current_file(catalogue, headless)
     assert rendered == "\n".join(result["lines"])
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()
+
+
+def test_create_and_open_a_working_copy_from_an_exact_revision(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.csv"
+    original_bytes = b"item,quantity\nblue,2\n"
+    path.write_bytes(original_bytes)
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.csv",
+    })["file"]
+    saved = store.dispatch("atlas_file_revision_keep", {"file_id": file["id"], "revision": file["revision"]})
+    path.write_bytes(b"item,quantity\nblue,4\n")
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    address = base + saved["view_url"]
+    page.goto(address)
+    page.get_by_role("button", name="Create and open working copy").click()
+    card = page.locator("#file-details")
+    card.get_by_role("heading", name="synthetic - r1.csv", exact=True).wait_for()
+    copy_id = page.url.rsplit("file=", 1)[1]
+    copied = store.dispatch("atlas_file_resolve", {"file_id": copy_id})["file"]
+    assert Path(copied["path"]).read_bytes() == original_bytes
+    assert path.read_bytes() == b"item,quantity\nblue,4\n"
+    lineage = mcp_call(base, token, "atlas_file_lineage", {"file_id": copy_id})
+    assert lineage["copied_from"]["revision"] == file["revision"]
+
+    card.get_by_text("Sources and derived files", exact=True).click()
+    card.get_by_role("link", name="Open the copy's source revision").click()
+    assert page.url == address
+    page.get_by_role("link", name="Open working copy · synthetic - r1.csv").wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()

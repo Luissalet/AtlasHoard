@@ -120,6 +120,8 @@ def catalogue():
          {"file_id": field(), "revision": field()}, ["file_id"], False),
         ("atlas_file_revision_keep", "Keep an observed revision in Atlas storage so it can still be downloaded after the original changes. Defaults to the current revision.",
          {"file_id": field(), "revision": field()}, ["file_id"], False),
+        ("atlas_file_revision_copy", "Create a registered working file from an exact available revision. Return the new file and a link to the original revision.",
+         {"file_id": field(), "revision": field(), **RECEIPT}, ["file_id", "revision"], False),
         ("atlas_file_revision_compare", "Compare the first 32 KiB of text from two exact revisions of one file. Returns a unified diff and reports partial or unavailable input.",
          {"file_id": field(), "before": field(), "after": field()}, ["file_id", "before", "after"], False),
         ("atlas_file_revision", "Resolve an observed revision of a file and find the registered outputs that used it. Refreshes the current revision, reports whether the selected bytes are still available, and provides a direct Atlas view for known revisions.",

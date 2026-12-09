@@ -40,6 +40,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
         with self.db:
             self._init_file_handoffs()
             self._init_outgoing_deliveries()
+            self._init_revision_copies()
             self.db.execute("""CREATE TABLE IF NOT EXISTS family_references (
                 project_id TEXT NOT NULL REFERENCES projects(id),
                 uri TEXT NOT NULL, locator TEXT NOT NULL, title TEXT NOT NULL,
@@ -76,6 +77,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
             "atlas_file_revision": self.file_revision,
             "atlas_file_revision_keep": self.file_revision_keep,
             "atlas_file_revision_compare": self.file_revision_compare,
+            "atlas_file_revision_copy": self.file_revision_copy,
             "atlas_file_lineage": self.file_lineage,
             "atlas_file_lineage_publish": self.file_lineage_publish,
             "atlas_catalogue_search": self.search_catalogue,
@@ -293,12 +295,13 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
                 "kept": kept, "size_bytes": selected["size"] if selected else None,
                 "ref": {"uri": source["uri"], "revision": revision}, "history": history,
                 "current": source["revision"] if source["exists"] else None,
+                "copies": self._working_copies(row["id"], revision) if revision else [],
                 "datasets": self._sent_file_rows(row["id"], "dataset_from_revision", revision) if revision else [],
                 "derived": [entry for entry in self.file_lineage(args, caller)["outputs"]
                             if entry["source_revision"] == revision],
             }
             if selected:
-                result["view_url"] = "/?" + urlencode({"file": row["id"], "revision": revision})
+                result["view_url"] = self._revision_view_url(row["id"], revision)
             if available:
                 params = urlencode({"revision": revision})
                 result.update(download_url=f"/api/files/{row['id']}/download?{params}",
@@ -461,7 +464,8 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
                         "source": summary(source["id"]), "source_revision": source["revision"],
                         "output": summary(output_id), "output_revision": result["output_revision"],
                     })
-            return {"ok": True, "file_id": selected["id"], "origins": origins, "outputs": outputs}
+            return {"ok": True, "file_id": selected["id"], "origins": origins, "outputs": outputs,
+                    "copied_from": self._working_copy_origin(selected["id"])}
 
     def file_lineage_publish(self, args, caller):
         caller = app_id(caller)

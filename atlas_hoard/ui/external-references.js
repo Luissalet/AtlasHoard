@@ -196,9 +196,96 @@
       });
       buttons.append(copyButton,check);item.append(buttons,feedback);list.append(item);
     }
-    panel.append(list, fileDiscovery(project, call, refresh));return panel;
+    panel.append(list, fileDiscovery(project, call, refresh), familyReferences(project, call));return panel;
   }
 
+
+  function familyReferences(project, call) {
+    const english = document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
+    const tr = (es, en) => english ? en : es;
+    const project_id = project.id;
+    const details = node("details", undefined, "external-references");
+    details.append(node("summary", tr("Enlaces guardados de la familia", "Saved family links")));
+    const form = node("form");
+    function field(name, label) {
+      const field = node("label", label), input = node("input");
+      input.name = name;
+      field.append(input);
+      form.append(field);
+      return input;
+    }
+    const uri = field("uri", tr("Dirección de la familia", "Family address"));
+    uri.required = true;
+    const title = field("title", tr("Título del enlace (opcional)", "Link title (optional)"));
+    title.maxLength = 200;
+    const save = node("button", tr("Guardar enlace", "Save link"));
+    save.type = "submit";
+    form.append(save);
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const retry = node("button", tr("Reintentar", "Retry"), "quiet");
+    retry.type = "button";
+    retry.hidden = true;
+    const list = node("ul", undefined, "reference-list");
+    details.append(form, status, retry, list);
+
+    async function load(message) {
+      status.textContent = tr("Cargando enlaces…", "Loading links…");
+      retry.hidden = true;
+      list.setAttribute("aria-busy", "true");
+      try {
+        const {references} = await call("family_references", {project_id});
+        list.replaceChildren();
+        for (const reference of references) {
+          const address = reference.uri + (reference.locator ? "#" + encodeURIComponent(reference.locator) : "");
+          const row = node("li");
+          const link = node("a", reference.title || address);
+          link.href = address;
+          const remove = node("button", tr("Quitar enlace", "Remove link"), "quiet");
+          remove.type = "button";
+          remove.addEventListener("click", async () => {
+            remove.disabled = true;
+            try {
+              await call("family_reference_remove", {project_id, uri:address});
+              await load(tr("Enlace quitado.", "Link removed."));
+              uri.focus();
+            } catch (error) {
+              status.textContent = error.message;
+              remove.disabled = false;
+            }
+          });
+          const line = node("div", undefined, "reference-actions");
+          line.append(link, remove);
+          row.append(line);
+          list.append(row);
+        }
+        status.textContent = message || (references.length ? "" : tr("Todavía no hay enlaces guardados.", "There are no saved links yet."));
+      } catch (error) {
+        status.textContent = error.message;
+        retry.hidden = false;
+      } finally {
+        list.removeAttribute("aria-busy");
+      }
+    }
+
+    retry.addEventListener("click", () => load());
+    details.addEventListener("toggle", () => { if (details.open) load(); });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      save.disabled = true;
+      try {
+        await call("family_reference_save", {project_id, uri:uri.value, title:title.value});
+        uri.value = title.value = "";
+        await load(tr("Enlace guardado.", "Link saved."));
+        uri.focus();
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        save.disabled = false;
+      }
+    });
+    return details;
+  }
   function installCatalogueSearch() {
     const marker = document.getElementById("project-filter-status");
     if (!marker) return;

@@ -3,15 +3,27 @@
 from pathlib import Path
 import os
 
-from .store import StoreError, Workspace, search_text, text
+from .hoard_link import fam_open
+from .store import StoreError, Workspace, app_id, search_text, text
 
 
 class CatalogueWorkspace(Workspace):
+    def __init__(self, data_dir, root):
+        super().__init__(data_dir, root)
+        with self.db:
+            self.db.execute("""CREATE TABLE IF NOT EXISTS family_references (
+                project_id TEXT NOT NULL REFERENCES projects(id),
+                uri TEXT NOT NULL, locator TEXT NOT NULL, title TEXT NOT NULL,
+                PRIMARY KEY (project_id, uri, locator))""")
+
     def dispatch(self, tool, args=None, caller="hub"):
         handlers = {
             "atlas_files_discover": self.discover_files,
             "atlas_files_register_batch": self.register_files,
             "atlas_catalogue_search": self.search_catalogue,
+            "atlas_family_references": self.family_references,
+            "atlas_family_reference_save": self.family_reference_save,
+            "atlas_family_reference_remove": self.family_reference_remove,
         }
         if tool not in handlers:
             return super().dispatch(tool, args, caller)
@@ -99,3 +111,44 @@ class CatalogueWorkspace(Workspace):
                             })
                     total += 1
         return {"ok": True, "files": results, "total": total, "has_more": offset + limit < total}
+
+    def family_references(self, args, caller):
+        with self._lock:
+            project = self._project(args.get("project_id"), app_id(caller))
+            rows = self.db.execute(
+                "SELECT uri, locator, title FROM family_references WHERE project_id=? ORDER BY title COLLATE NOCASE, uri, locator",
+                (project["id"],),
+            )
+            return {"ok": True, "references": [dict(row) for row in rows]}
+
+    def family_reference_save(self, args, caller):
+        address = fam_open.parse(args.get("uri"))
+        if not address or not address["id"]:
+            raise StoreError("use a family element address")
+        title = text(args.get("title", ""), "title")
+        with self._lock, self.db:
+            project = self._project(args.get("project_id"), app_id(caller))
+            uri, locator = address["uri"], address["locator"] or ""
+            self.db.execute(
+                """INSERT INTO family_references VALUES (?, ?, ?, ?)
+                   ON CONFLICT(project_id, uri, locator) DO UPDATE SET title=excluded.title
+                   WHERE excluded.title != ''""",
+                (project["id"], uri, locator, title),
+            )
+            row = self.db.execute(
+                "SELECT uri, locator, title FROM family_references WHERE project_id=? AND uri=? AND locator=?",
+                (project["id"], uri, locator),
+            ).fetchone()
+            return {"ok": True, "reference": dict(row)}
+
+    def family_reference_remove(self, args, caller):
+        address = fam_open.parse(args.get("uri"))
+        if not address or not address["id"]:
+            raise StoreError("use a family element address")
+        with self._lock, self.db:
+            project = self._project(args.get("project_id"), app_id(caller))
+            result = self.db.execute(
+                "DELETE FROM family_references WHERE project_id=? AND uri=? AND locator=?",
+                (project["id"], address["uri"], address["locator"] or ""),
+            )
+            return {"ok": True, "removed": bool(result.rowcount)}

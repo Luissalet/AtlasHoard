@@ -49,5 +49,7 @@ El bloque `skills` de `faustus-plugin.json` solicita `shared-project-files`, `re
 
 ## Enlaces de la familia
 
+tlas_family_reference_save asocia una dirección de familia al proyecto y conserva su fragmento. tlas_family_references lista los enlaces y tlas_family_reference_remove quita una referencia guardada. La interfaz abre el destino con el enlace común de la familia.
+
 - `atlas_hoard/family_links.py`: `answer_get` / `answer_post` / `script` para `GET`/`POST /api/family/open`, `/api/family/open/describe` (detrás de la sesión y del mismo origen) y `/api/family/uri-links.js` (público). La página enlaza `#main` una vez; los datos de la ficha de archivo llevan `data-hoard-links="off"`.
 - Relacionado: un proyecto o archivo desconocido o ajeno responde `declined` (HTTP 200) en vez de 404.

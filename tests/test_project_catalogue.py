@@ -113,3 +113,39 @@ def test_search_files_across_projects_and_open_the_exact_hit(catalogue, headless
     page.get_by_role("link", name="Office models sketch").click()
     page.locator("#file-details").get_by_role("heading", name="Office models sketch").wait_for()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_family_links_persist_and_keep_the_exact_locator(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example collection"})["project"]
+    args = {"project_id": project["id"]}
+    address = "hoard://example/note/design#page%3A2"
+    opened = []
+
+    monkeypatch.setattr(fam_open, "open_target", lambda *args, **kwargs: {
+        "ok": True, "url": base, "action": "open", "app": "example", "app_name": "Example", "exact": True,
+    })
+    monkeypatch.setattr(fam_open, "open_in_app", lambda uri, locator, **kwargs: (
+        opened.append((uri, locator)) or {"ok": True, "opened": True, "status": 200}
+    ))
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_text("Enlaces guardados de la familia", exact=True).click()
+    page.get_by_label("Dirección de la familia").fill(address)
+    page.get_by_label("Título del enlace (opcional)").fill("Example design")
+    page.get_by_role("button", name="Guardar enlace").click()
+    page.get_by_text("Enlace guardado.", exact=True).wait_for()
+
+    result = mcp_call(base, token, "atlas_family_reference_save", {**args, "uri": address})
+    assert result["reference"]["title"] == "Example design"
+    assert mcp_call(base, token, "atlas_family_references", args)["references"] == [result["reference"]]
+
+    page.reload()
+    page.get_by_text("Enlaces guardados de la familia", exact=True).click()
+    link = page.get_by_role("link", name="Example design")
+    link.click()
+    page.wait_for_function("() => !document.querySelector('a.hoard-uri[aria-busy=true]')")
+    assert opened == [("hoard://example/note/design", "page:2")]

@@ -802,3 +802,43 @@ def test_create_dataset_from_atlas_and_save_the_exact_destination(catalogue, hea
     path.unlink()
     assert mcp_call(base, token, "atlas_file_dataset_create", {"file_id": file["id"]})["state"] == "missing"
     page.close()
+
+
+def test_image_preview_loads_on_demand_from_search_and_the_file_card(catalogue, headless):
+    import base64
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    pixels = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII="
+    )
+    (Path(project["shared_path"]) / "synthetic.png").write_bytes(pixels)
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.png", "title": "Synthetic image",
+    })["file"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base)
+    page.get_by_text("Find files across projects", exact=True).click()
+    page.get_by_label("Title or path").fill("synthetic image")
+    page.get_by_role("button", name="Search files", exact=True).click()
+    preview = page.get_by_text("Image preview", exact=True)
+    preview.wait_for()
+    image = page.get_by_alt_text("Synthetic image")
+    assert image.get_attribute("src") is None
+    preview.click()
+    image.wait_for()
+    assert image.evaluate("(image) => image.naturalWidth") == 1
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    result = mcp_call(base, token, "atlas_catalogue_search", {"query": "synthetic image"})
+    image_path = result["files"][0]["image_preview_url"]
+    assert image.get_attribute("src") == image_path
+    page.close()
+
+    page = headless.new_page(viewport={"width": 1360, "height": 900}, locale="es-ES")
+    page.goto(base + "/?file=" + file["id"])
+    page.get_by_text("Vista previa de imagen", exact=True).click()
+    image = page.get_by_alt_text("Synthetic image")
+    image.wait_for()
+    assert image.get_attribute("src") == image_path
+    page.close()

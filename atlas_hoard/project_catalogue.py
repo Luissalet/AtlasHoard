@@ -11,6 +11,22 @@ from .hoard_link import fam_know, fam_open, family
 from .store import MAX_FILE_BYTES, StoreError, Workspace, app_id, canonical, search_text, text
 
 
+IMAGE_PREVIEWS = {
+    ".avif": "image/avif",
+    ".bmp": "image/bmp",
+    ".gif": "image/gif",
+    ".ico": "image/vnd.microsoft.icon",
+    ".jpeg": "image/jpeg",
+    ".jpg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+
+
+def image_preview_type(path):
+    return IMAGE_PREVIEWS.get(Path(path).suffix.lower())
+
+
 class CatalogueWorkspace(Workspace):
     def __init__(self, data_dir, root):
         super().__init__(data_dir, root)
@@ -199,6 +215,12 @@ class CatalogueWorkspace(Workspace):
                 errors.append({"relative_path": path, "error": str(exc)})
         return {"ok": True, "files": files, "errors": errors}
 
+    def _file_view(self, row, project):
+        file = super()._file_view(row, project)
+        if file["exists"] and image_preview_type(file["path"]):
+            file["image_preview_url"] = f"/api/files/{file['id']}/image"
+        return file
+
     def registered_original(self, file_id, caller):
         with self._lock:
             file, project = self._file(file_id, app_id(caller))
@@ -358,6 +380,7 @@ class CatalogueWorkspace(Workspace):
                                 "id": file["id"], "uri": file["uri"], "title": file["title"],
                                 "exists": file["exists"], "project_id": project["id"],
                                 "project": project["name"], "sphere": project["sphere"],
+                                "image_preview_url": file.get("image_preview_url"),
                             })
                     total += 1
         return {"ok": True, "files": results, "total": total, "has_more": offset + limit < total}

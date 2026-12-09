@@ -238,7 +238,38 @@
     return link;
   }
 
-  function filePreview(fileId, call) {
+  function imagePreview(file) {
+    const details = node("details");
+    details.lang = tr("es", "en");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const content = node("div", undefined, "table-wrap");
+    const image = node("img");
+    image.alt = file.title;
+    image.width = 256;
+    image.decoding = "async";
+    content.hidden = true;
+    content.append(image);
+    details.append(node("summary", tr("Vista previa de imagen", "Image preview")), status, content);
+    details.addEventListener("toggle", () => {
+      if (!details.open || image.hasAttribute("src")) return;
+      status.textContent = tr("Cargando vista previa…", "Loading preview…");
+      image.src = file.image_preview_url;
+    });
+    image.addEventListener("load", () => {
+      content.hidden = false;
+      status.textContent = "";
+    });
+    image.addEventListener("error", () => {
+      image.removeAttribute("src");
+      status.textContent = tr("No se pudo mostrar la imagen.", "The image could not be displayed.");
+    });
+    return details;
+  }
+
+  function filePreview(file, call) {
+    if (file.image_preview_url) return imagePreview(file);
+    const fileId = file.id;
     const details = node("details");
     details.lang = tr("es", "en");
     const status = node("p", undefined, "reference-feedback");
@@ -425,7 +456,7 @@
       const file = detail.file;
       const actions = node("div", undefined, "reference-actions");
       if (file.exists) actions.append(fileDownload(file));
-      const controls = [actions, filePreview(file.id, call), fileLineage(file, call), studySource(file, call)];
+      const controls = [actions, filePreview(file, call), fileLineage(file, call), studySource(file, call)];
       const path = file.relative_path || file.source_path || "";
       if (file.exists && /\.(csv|tsv|xlsx|xlsm|parquet|json|jsonl|ndjson|sqlite|sqlite3|db)$/i.test(path)) {
         controls.push(datasetAction(file, call));
@@ -1293,7 +1324,7 @@
           const actions = node("div", undefined, "reference-actions");
           actions.append(copyAddressButton(file.uri, status), addCatalogueLinkButton(file, status));
           if (file.exists) actions.append(fileDownload(file));
-          row.append(link, node("p", file.project, "muted"), actions, filePreview(file.id, call));
+          row.append(link, node("p", file.project, "muted"), actions, filePreview(file, call));
           if (!file.exists) row.append(node("small", tr("No encontrado en disco", "Missing from disk")));
           hits.append(row);
         }

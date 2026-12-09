@@ -3,6 +3,7 @@
 import os
 from urllib.parse import quote, urlsplit
 
+from .project_catalogue import image_preview_type
 from .server import make_server as make_base_server
 from .store import StoreError
 
@@ -16,7 +17,7 @@ def make_server(store, token, port=0):
             path = urlsplit(self.path).path
             prefix = "/api/files/"
             file_id, separator, action = path.removeprefix(prefix).partition("/")
-            if not (path.startswith(prefix) and file_id and separator and action == "download"):
+            if not (path.startswith(prefix) and file_id and separator and action in ("download", "image")):
                 return super().do_GET()
             if not self.same_origin():
                 return self.reply({"ok": False, "error": "origin refused"}, 403)
@@ -29,6 +30,10 @@ def make_server(store, token, port=0):
             except StoreError as exc:
                 return self.reply({"ok": False, "error": str(exc)}, exc.status)
 
+            content_type = "application/octet-stream" if action == "download" else image_preview_type(original)
+            if not content_type:
+                return self.reply({"ok": False, "error": "file has no image preview"}, 415)
+
             try:
                 source = original.open("rb")
             except FileNotFoundError:
@@ -39,12 +44,13 @@ def make_server(store, token, port=0):
             with source:
                 remaining = os.fstat(source.fileno()).st_size
                 self.send_response(200)
-                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(remaining))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
-                filename = quote(original.name, safe="")
-                self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{filename}")
+                if action == "download":
+                    filename = quote(original.name, safe="")
+                    self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{filename}")
                 self.end_headers()
                 try:
                     while remaining:

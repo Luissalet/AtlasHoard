@@ -23,6 +23,8 @@ transformaciones y no modifica los originales.
 
 `atlas_file_download` devuelve el nombre original y la ruta HTTP local de descarga. Esa ruta entrega los bytes del archivo con la sesión o las credenciales de agente de Atlas.
 
+Las fichas y los resultados de `atlas_catalogue_search` incluyen `image_preview_url` cuando el archivo registrado está disponible y admite vista previa de imagen. Atlas carga la imagen al desplegar la vista.
+
 `atlas_file_preview` devuelve el comienzo de un archivo registrado en UTF-8 o UTF-16 y señala si el fragmento está truncado. Informa cuando falta el archivo, no se puede leer o su formato no tiene vista previa. La consulta conserva la revisión registrada.
 
 ## Recuperar archivos movidos

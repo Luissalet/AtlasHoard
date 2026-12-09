@@ -1436,6 +1436,41 @@
     refresh.addEventListener("click", load);
   }
 
+  function attachProjectBundle(projectId, call) {
+    const panel = document.querySelector?.(".context-references");
+    if (!panel) return;
+    const actions = node("div", undefined, "reference-actions");
+    actions.lang = tr("es", "en");
+    const button = node("button", tr("Descargar selección en ZIP", "Download selection as ZIP"), "quiet");
+    button.type = "button";
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    actions.append(button, status);
+    panel.append(actions);
+
+    button.addEventListener("click", async () => {
+      const fileIds = referenceDrafts.get(projectId)?.ids || [];
+      if (!fileIds.length) {
+        status.textContent = tr("Añade los archivos que quieres incluir.", "Add the files you want to include.");
+        return;
+      }
+      button.disabled = true;
+      status.textContent = tr("Preparando la descarga…", "Preparing the download…");
+      try {
+        const archive = await call("project_bundle", {project_id:projectId, file_ids:[...fileIds]});
+        const link = node("a");
+        link.href = archive.download_url;
+        link.download = archive.filename;
+        link.click();
+        status.textContent = tr("Descarga del ZIP solicitada.", "ZIP download requested.");
+      } catch {
+        status.textContent = tr("No se pudo preparar la descarga.", "Could not prepare the download.");
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   function snapshot() {
     if (!activePanel?.isConnected || !activeDraft?.open) return null;
     return {form:"file_link_source", mode:"create", project_id:activeReferenceProject, fields:{...activeDraft.values}};
@@ -1445,6 +1480,7 @@
     rememberOpened(view);
     attachFileRelink(view, call, refresh);
     attachFileActions(call);
+    attachProjectBundle(project.id, call);
     let draft=drafts.get(project.id);
     if(!draft){draft={values:defaults(project),open:false,saving:false,requestId:null,error:""};drafts.set(project.id,draft);}
     const panel=node("section",undefined,"external-references");panel.setAttribute("aria-label","Referencias externas del proyecto");

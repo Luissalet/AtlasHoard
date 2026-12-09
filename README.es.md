@@ -41,6 +41,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - **Origen y derivados** abre desde la ficha los archivos de origen y los derivados registrados, con la operación y la versión de cada resultado. **Publicar dependencia** enlaza la salida con su origen en la memoria central.
 - **Descargar original** guarda el archivo registrado en el dispositivo desde el resultado de búsqueda o la ficha.
 - **Vista previa de imagen** muestra las imágenes compatibles con el navegador en el resultado de búsqueda y en la ficha. La imagen se carga al desplegar la vista.
+- **Descargar selección en ZIP** usa los archivos elegidos en **Preparar referencias**. Incluye los originales disponibles y un manifiesto con sus huellas y los archivos ausentes.
 - **Intercambios del proyecto** reúne los envíos y las recepciones del proyecto. Permite filtrar los envíos sin confirmar, retomarlos y abrir la revisión exacta o el resultado recibido.
 - **Envíos de la familia** muestra los envíos pendientes, sin confirmar y confirmados del archivo. Desde la ficha se puede retomar el mismo encargo y abrir el resultado confirmado.
 - **Entregas de otras aplicaciones** muestra el origen y la huella confirmada de cada archivo recibido. Una aplicación de la familia puede confirmar un archivo ya subido y recuperar el mismo recibo. Los recibos de tablas de diseño muestran también la revisión del diseño, su enlace y los nombres de las columnas.

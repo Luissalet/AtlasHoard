@@ -14,6 +14,7 @@ from urllib.parse import urlencode
 from .file_handoffs import FileHandoffs
 from .hoard_link import fam_know, fam_open, family
 from .outgoing_deliveries import OutgoingDeliveries
+from .project_bundles import ProjectBundles
 from .revision_copies import RevisionCopies, copy_verified
 from .store import MAX_FILE_BYTES, StoreError, Workspace, app_id, canonical, search_text, text
 
@@ -34,7 +35,7 @@ def image_preview_type(path):
     return IMAGE_PREVIEWS.get(Path(path).suffix.lower())
 
 
-class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Workspace):
+class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, RevisionCopies, Workspace):
     def __init__(self, data_dir, root):
         super().__init__(data_dir, root)
         with self.db:
@@ -86,6 +87,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
             "atlas_catalogue_pin": self.catalogue_pin,
             "atlas_catalogue_unpin": self.catalogue_unpin,
             "atlas_project_attention": self.project_attention,
+            "atlas_project_bundle": self.project_bundle,
             "atlas_project_handoffs": self.project_handoffs,
             "atlas_project_pins": self.project_pins,
             "atlas_project_pin_set": self.project_pin_set,

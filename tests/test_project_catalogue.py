@@ -1558,3 +1558,44 @@ def test_publish_the_exact_working_copy_provenance(catalogue, headless, monkeypa
     }
     assert relation["source"]["result"]["revision"] == file["revision"]
     page.close()
+
+
+def test_download_the_reference_selection_as_a_zip_with_an_exact_manifest(catalogue, headless):
+    import hashlib
+    from zipfile import ZipFile
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    folder = Path(project["shared_path"])
+    files = []
+    for name in ("first.csv", "second.txt", "missing.txt"):
+        (folder / name).write_bytes(name.encode())
+        files.append(store.dispatch("atlas_file_register", {
+            "project_id": project["id"], "relative_path": f"shared/{name}",
+        })["file"])
+    (folder / "missing.txt").unlink()
+    current = b"synthetic new bytes"
+    (folder / "first.csv").write_bytes(current)
+    ordered = [files[1], files[0], files[2]]
+    ids = [file["id"] for file in ordered]
+    descriptor = mcp_call(base, token, "atlas_project_bundle", {"project_id": project["id"], "file_ids": ids})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_text("Preparar referencias", exact=True).click()
+    for file_id in ids:
+        page.locator("#context-file").select_option(file_id)
+        page.get_by_role("button", name="Añadir a la selección").click()
+    with page.expect_download() as downloaded:
+        page.get_by_role("button", name="Download selection as ZIP").click()
+    assert downloaded.value.suggested_filename == descriptor["filename"]
+    assert downloaded.value.url == base + descriptor["download_url"]
+    with ZipFile(downloaded.value.path()) as archive:
+        assert archive.namelist() == ["shared/second.txt", "shared/first.csv", "atlas-manifest.json"]
+        assert archive.read("shared/first.csv") == current
+        manifest = json.loads(archive.read("atlas-manifest.json"))
+    assert [entry["uri"] for entry in manifest["files"]] == [file["uri"] for file in ordered]
+    assert manifest["files"][1]["revision"] == "sha256:" + hashlib.sha256(current).hexdigest()
+    assert manifest["files"][2]["state"] == "missing"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()

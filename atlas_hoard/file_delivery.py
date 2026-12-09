@@ -5,6 +5,7 @@ import os
 from tempfile import TemporaryFile
 from urllib.parse import parse_qs, quote, urlsplit
 
+from .project_bundles import PROJECT_BUNDLE_PATH
 from .project_catalogue import image_preview_type
 from .revision_copies import copy_verified
 from .server import make_server as make_base_server
@@ -21,7 +22,9 @@ def make_server(store, token, port=0):
             path = address.path
             prefix = "/api/files/"
             file_id, separator, action = path.removeprefix(prefix).partition("/")
-            if not (path.startswith(prefix) and file_id and separator and action in ("download", "image", "pdf", "pdf-page")):
+            if path != PROJECT_BUNDLE_PATH and not (
+                path.startswith(prefix) and file_id and separator and action in ("download", "image", "pdf", "pdf-page")
+            ):
                 return super().do_GET()
             if not self.same_origin():
                 return self.reply({"ok": False, "error": "origin refused"}, 403)
@@ -29,11 +32,13 @@ def make_server(store, token, port=0):
             if not identity:
                 return self.reply({"ok": False, "error": "authentication required"}, 401)
 
+            caller = "hub" if identity == "agent" else identity
+            if path == PROJECT_BUNDLE_PATH:
+                return self.project_bundle(address.query, caller)
+
             revision = parse_qs(address.query).get("revision", [None])[0] if action == "download" else None
             try:
-                original, filename, kept = store.download_source(
-                    file_id, "hub" if identity == "agent" else identity, revision,
-                )
+                original, filename, kept = store.download_source(file_id, caller, revision)
             except StoreError as exc:
                 if revision and exc.status == 404:
                     return self.reply({"ok": False, "code": "revision_unavailable"}, 409)
@@ -68,24 +73,41 @@ def make_server(store, token, port=0):
                     if not copy_verified(source, stream, revision, remaining):
                         return self.reply({"ok": False, "code": "revision_unavailable"}, 409)
                     stream.seek(0)
-                self.send_response(200)
-                self.send_header("Content-Type", content_type)
-                self.send_header("Content-Length", str(remaining))
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("X-Content-Type-Options", "nosniff")
-                if action in ("download", "pdf"):
-                    disposition = "attachment" if action == "download" else "inline"
-                    self.send_header("Content-Disposition", f"{disposition}; filename*=UTF-8''{quote(filename, safe='')}")
-                self.end_headers()
+                disposition = {"download": "attachment", "pdf": "inline"}.get(action)
+                self.send_stream(stream, remaining, content_type, filename, disposition)
+
+        def project_bundle(self, query, caller):
+            params = parse_qs(query)
+            args = {"project_id": params.get("project_id", [""])[0], "file_ids": params.get("file_id", [])}
+            with TemporaryFile() as output:
                 try:
-                    while remaining:
-                        chunk = stream.read(min(remaining, 64 * 1024))
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        remaining -= len(chunk)
+                    filename = store.write_project_bundle(args, caller, output)
+                except StoreError as exc:
+                    return self.reply({"ok": False, "error": str(exc)}, exc.status)
                 except OSError:
-                    self.close_connection = True
+                    return self.reply({"ok": False, "error": "project archive could not be built"}, 409)
+                length = output.tell()
+                output.seek(0)
+                self.send_stream(output, length, "application/zip", filename, "attachment")
+
+        def send_stream(self, stream, remaining, content_type, filename, disposition):
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(remaining))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            if disposition:
+                self.send_header("Content-Disposition", f"{disposition}; filename*=UTF-8''{quote(filename, safe='')}")
+            self.end_headers()
+            try:
+                while remaining:
+                    chunk = stream.read(min(remaining, 64 * 1024))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+            except OSError:
+                self.close_connection = True
 
         def pdf_page(self, source):
             try:

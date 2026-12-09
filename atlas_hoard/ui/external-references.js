@@ -197,7 +197,9 @@
       });
       buttons.append(copyButton,check);item.append(buttons,feedback);list.append(item);
     }
-    panel.append(list, fileDiscovery(project, call, refresh), familyReferences(project, call), centralMemory(view, call));return panel;
+    panel.append(list, fileDiscovery(project, call, refresh), familyReferences(project, call),
+      centralMemory(view, call), studyCard(view, call));
+    return panel;
   }
 
 
@@ -357,6 +359,65 @@
 
     read.addEventListener("click", () => run("memory_status"));
     publish.addEventListener("click", () => run("memory_publish"));
+    return details;
+  }
+
+  function studyCard(view, call) {
+    const english = document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
+    const tr = (es, en) => english ? en : es;
+    const details = node("details", undefined, "external-references");
+    details.append(node("summary", tr("Crear una tarjeta de estudio", "Create a study card")));
+    const form = node("form", undefined, "derived-form");
+    function field(tag, label, initial = "") {
+      const group = node("label", label, "wide"), control = node(tag);
+      control.value = initial;
+      group.append(control);
+      form.append(group);
+      return control;
+    }
+    const deck = field("input", tr("Asignatura en Hypatia", "Subject in Hypatia"), view.project.name);
+    const front = field("textarea", tr("Pregunta", "Question"));
+    const back = field("textarea", tr("Respuesta", "Answer"));
+    deck.required = front.required = back.required = true;
+    const origin = field("select", tr("Referencia de origen", "Source reference"));
+    const currentProject = node("option", tr("Este proyecto", "This project"));
+    currentProject.value = "";
+    origin.append(currentProject);
+    for (const file of view.files) {
+      const option = node("option", file.title);
+      option.value = file.id;
+      origin.append(option);
+    }
+    if (typeof fileDetails !== "undefined" && fileDetails?.projectId === view.project.id) {
+      origin.value = fileDetails.file.id;
+    }
+    const submit = node("button", tr("Crear tarjeta en Hypatia", "Create card in Hypatia"), "wide");
+    submit.type = "submit";
+    form.append(submit);
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    details.append(form, status);
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      status.textContent = tr("Creando tarjeta…", "Creating card…");
+      const args = {project_id:view.project.id, deck:deck.value, front:front.value, back:back.value};
+      if (origin.value) args.file_id = origin.value;
+      try {
+        const response = await call("study_card_create", args);
+        if (response.state === "created") {
+          status.textContent = tr("Tarjeta creada en Hypatia.", "Card created in Hypatia.");
+          front.value = back.value = "";
+          front.focus();
+        } else {
+          status.textContent = tr("No se pudo confirmar la creación de la tarjeta.", "Card creation could not be confirmed.");
+        }
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+      }
+    });
     return details;
   }
   function installCatalogueSearch() {

@@ -211,3 +211,34 @@ def test_recently_opened_recovers_a_file_after_returning_to_the_project(catalogu
     page.get_by_text("Abiertos recientemente", exact=True).click()
     page.get_by_role("link", name="sketch.txt", exact=True).click()
     page.locator("#file-details").get_by_role("heading", name="sketch.txt").wait_for()
+
+
+def test_create_study_card_with_a_link_back_to_atlas(catalogue, headless, monkeypatch):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example collection"})["project"]
+    deliveries = []
+
+    def accept(app, tool, args, **opts):
+        deliveries.append((app, tool, args))
+        return {"ok": True, "result": {"created": 1}}
+
+    monkeypatch.setattr(family, "call", accept)
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_text("Crear una tarjeta de estudio", exact=True).click()
+    page.get_by_label("Pregunta", exact=True).fill("Example front")
+    page.get_by_label("Respuesta", exact=True).fill("Example back")
+    page.get_by_role("button", name="Crear tarjeta en Hypatia").click()
+    page.get_by_text("Tarjeta creada en Hypatia.", exact=True).wait_for()
+    expected = "hoard://atlas/project/" + project["id"]
+    assert deliveries == [("hypatia", "cards_add", {
+        "deck": "Example collection", "cards": [{
+            "front": "Example front", "back": "Example back",
+            "source": "Example collection", "source_ref": expected,
+        }],
+    })]
+    response = mcp_call(base, token, "atlas_study_card_create", {
+        "project_id": project["id"], "deck": "Example subject", "front": "One", "back": "Two",
+    })
+    assert response["state"] == "created" and response["source_ref"] == expected

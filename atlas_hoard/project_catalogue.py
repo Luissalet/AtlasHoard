@@ -4,7 +4,7 @@ from pathlib import Path
 import hashlib
 import os
 
-from .hoard_link import fam_know, fam_open
+from .hoard_link import fam_know, fam_open, family
 from .store import StoreError, Workspace, app_id, canonical, search_text, text
 
 
@@ -27,6 +27,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_family_reference_remove": self.family_reference_remove,
             "atlas_memory_status": self.memory_status,
             "atlas_memory_publish": self.memory_publish,
+            "atlas_study_card_create": self.study_card_create,
         }
         if tool not in handlers:
             return super().dispatch(tool, args, caller)
@@ -156,7 +157,7 @@ class CatalogueWorkspace(Workspace):
             )
             return {"ok": True, "removed": bool(result.rowcount)}
 
-    def _memory_item(self, args, caller):
+    def _reference_item(self, args, caller):
         with self._lock:
             caller = app_id(caller)
             project = self._project(args.get("project_id"), caller)
@@ -187,10 +188,10 @@ class CatalogueWorkspace(Workspace):
         return {"ok": True, "uri": item["uri"], "state": "missing"}
 
     def memory_status(self, args, caller):
-        return self._memory_card(self._memory_item(args, caller))
+        return self._memory_card(self._reference_item(args, caller))
 
     def memory_publish(self, args, caller):
-        item = self._memory_item(args, caller)
+        item = self._reference_item(args, caller)
         card = self._memory_card(item)
         if card["state"] != "missing":
             return card
@@ -198,3 +199,20 @@ class CatalogueWorkspace(Workspace):
         response = fam_know.remember(item, idempotency_key=key, timeout_s=4)
         state = "available" if response["ok"] else "pending" if response.get("queued") else "unavailable"
         return {"ok": True, "uri": item["uri"], "state": state}
+
+    def study_card_create(self, args, caller):
+        item = self._reference_item(args, caller)
+        front = text(args.get("front"), "front", maximum=8000, required=True)
+        back = text(args.get("back"), "back", maximum=16000, required=True)
+        deck = text(args.get("deck"), "deck", required=True)
+        source_ref = item["uri"]
+        response = family.call("hypatia", "cards_add", {
+            "deck": deck,
+            "cards": [{"front": front, "back": back, "source_ref": source_ref, "source": item["title"]}],
+        }, timeout=12)
+        result = response.get("result")
+        if not response.get("ok") or isinstance(result, dict) and (
+            result.get("ok") is False or result.get("isError")
+        ):
+            return {"ok": True, "state": "unconfirmed", "source_ref": source_ref}
+        return {"ok": True, "state": "created", "source_ref": source_ref, "result": result}

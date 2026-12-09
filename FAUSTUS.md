@@ -53,6 +53,10 @@ El bloque `skills` de `faustus-plugin.json` solicita `shared-project-files`, `re
 
 tlas_memory_status consulta una referencia por su URI de Atlas. tlas_memory_publish publica el título, la dirección y el ámbito de un proyecto o, con ile_id, de un archivo registrado. Si ya hay ficha, conserva la entrada existente. Si la escritura se queda en la cola del cliente, devuelve el estado pending.
 
+## Tarjetas de estudio
+
+tlas_study_card_create toma una asignatura, una pregunta y una respuesta. Crea la tarjeta en Hypatia con la dirección de origen del proyecto, archivo o ancla indicados. Desde la interfaz se puede elegir el proyecto o un archivo registrado.
+
 ## Enlaces de la familia
 
 tlas_family_reference_save asocia una dirección de familia al proyecto y conserva su fragmento. tlas_family_references lista los enlaces y tlas_family_reference_remove quita una referencia guardada. La interfaz abre el destino con el enlace común de la familia.

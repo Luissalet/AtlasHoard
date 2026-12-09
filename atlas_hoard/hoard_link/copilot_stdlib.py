@@ -9,7 +9,6 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from ipaddress import ip_address
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import parse_qs, urlsplit
@@ -22,6 +21,24 @@ from .copilot import allowed_route, inject_launcher, multipart_context
 class _Publication(NamedTuple):
     url: str
     until: float
+    destination: str = "remote"
+
+
+def relay_destination(base, hub=None):
+    """How the panel names the Faustus at ``base``: ``pc`` (loopback), ``spark:N`` / ``spark`` (a Spark, from the Hub's
+    placement or the host name), else ``remote``; the same names as the FastAPI and Node relays."""
+    from .copilot import endpoint_destination
+
+    named = endpoint_destination(base)
+    if named not in ("pc", "unknown"):
+        try:
+            named = where.faustus_destination(base, where.current(hub))
+        except Exception:  # noqa: BLE001 - a placement the Hub cannot give leaves the plain name
+            pass
+    return named
+
+
+SETTINGS_ROUTE = "/api/copilot/settings"
 
 
 def recheck_requested(query: str) -> bool:
@@ -51,8 +68,8 @@ class CopilotRelay:
         self.timeout = timeout
         self._selected = None
         self._selection_lock = Lock()
-        self._check_sequence = 0
-        self._published_sequence = 0
+        self._probe_generation = 0
+        self._completed_probe = 0
         self._hub_url = config.hub_url
         self._candidates = candidates
         self._local_probe_timeout = local_probe_timeout
@@ -87,8 +104,9 @@ class CopilotRelay:
             observed = self._selected
             if not recheck and observed and time.monotonic() < observed.until:
                 return observed
-            self._check_sequence += 1
-            sequence = self._check_sequence
+            self._probe_generation += 1
+            generation = self._probe_generation
+        published = None
         # The configured addresses precede any address published by the Hub's placement.
         candidates = self._candidates() if self._candidates is not None else where.faustus_urls(self.urls, hub=self._hub_url)
         for base in candidates:
@@ -97,35 +115,26 @@ class CopilotRelay:
                 timeout = self._local_probe_timeout if base.startswith("http://127.") else 8
                 with self._opener.open(request, timeout=timeout) as response:
                     if response.status == 200 and json.load(response).get("contract_version"):
-                        published = _Publication(base, time.monotonic() + 20)
-                        with self._selection_lock:
-                            # Probes finish in any order. Keep the newest successful check.
-                            if sequence > self._published_sequence:
-                                self._published_sequence = sequence
-                                self._selected = published
-                            current = self._selected
-                        if current is not None:
-                            return current
+                        published = _Publication(base, time.monotonic() + 20, relay_destination(base, self._hub_url))
                         break
             except urllib.error.HTTPError as error:
                 error.close()
             except (OSError, ValueError, AttributeError):
                 continue
-        self._clear_if_current(observed)
+        with self._selection_lock:
+            # An out-of-order result cannot replace a later completed check.
+            if generation > self._completed_probe:
+                self._completed_probe = generation
+                self._selected = published
+            if published and self._selected:
+                return self._selected
         raise ConnectionError("Faustus copilot is unavailable on the configured endpoints")
 
     def info(self, *, recheck=False):
         """Read the last publication or explicitly refresh it before responding."""
         published = self._locate(recheck=True) if recheck else self._publication()
         base = published.url if published else None
-        destination = "unknown"
-        if base:
-            host = urlsplit(base).hostname
-            try:
-                local = ip_address(host).is_loopback
-            except ValueError:
-                local = host in ("localhost", "localhost.")
-            destination = "pc" if local else "remote"
+        destination = published.destination if published else "unknown"
         return {**self.origin, "app_name": self.app_name, "panel_url": "/api/copilot/panel.js",
                 "server": "/", "tool_server_id": self.app_id,
                 "settings_url": base + "/studio/settings" if base else None, "destination": destination}
@@ -209,10 +218,11 @@ class CopilotRelay:
                     body=body, content_type=content_type, headers=headers)
 
     def handle(self, handler):
-        """Serve GET/HEAD info, panel and launcher, and POST proxy; otherwise False."""
+        """Serve GET/HEAD info, panel, launcher and settings, and POST proxy; otherwise False."""
         url = urlsplit(handler.path)
         route = url.path
-        if route not in ("/api/copilot/info", "/api/copilot/panel.js", "/api/copilot/launcher.js", "/api/copilot/proxy"):
+        if route not in ("/api/copilot/info", "/api/copilot/panel.js", "/api/copilot/launcher.js",
+                         SETTINGS_ROUTE, "/api/copilot/proxy"):
             return False
         expected = ("POST",) if route.endswith("/proxy") else ("GET", "HEAD")
         if handler.command not in expected:
@@ -226,6 +236,11 @@ class CopilotRelay:
                 from .copilot_launcher import LAUNCHER_JS
                 from .app_bridge import BRIDGE_JS
                 self._reply(handler, 200, (LAUNCHER_JS + "\n" + BRIDGE_JS).encode("utf-8"), "application/javascript", {"Cache-Control": "no-cache"})
+            elif route == SETTINGS_ROUTE:
+                self._reply(handler, 302, b"", headers={
+                    "Location": self._locate().url + "/studio/settings",
+                    "Cache-Control": "no-store",
+                })
             elif route.endswith("/panel.js"):
                 self._relay(handler, "/api/hoard-copilot/panel.js", method=handler.command)
             else:

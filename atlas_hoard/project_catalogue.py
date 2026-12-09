@@ -1,10 +1,11 @@
 """Catalogue operations over existing project folders and registered files."""
 
 from pathlib import Path
+import hashlib
 import os
 
-from .hoard_link import fam_open
-from .store import StoreError, Workspace, app_id, search_text, text
+from .hoard_link import fam_know, fam_open
+from .store import StoreError, Workspace, app_id, canonical, search_text, text
 
 
 class CatalogueWorkspace(Workspace):
@@ -24,6 +25,8 @@ class CatalogueWorkspace(Workspace):
             "atlas_family_references": self.family_references,
             "atlas_family_reference_save": self.family_reference_save,
             "atlas_family_reference_remove": self.family_reference_remove,
+            "atlas_memory_status": self.memory_status,
+            "atlas_memory_publish": self.memory_publish,
         }
         if tool not in handlers:
             return super().dispatch(tool, args, caller)
@@ -152,3 +155,46 @@ class CatalogueWorkspace(Workspace):
                 (project["id"], address["uri"], address["locator"] or ""),
             )
             return {"ok": True, "removed": bool(result.rowcount)}
+
+    def _memory_item(self, args, caller):
+        with self._lock:
+            caller = app_id(caller)
+            project = self._project(args.get("project_id"), caller)
+            kind, item_id, title = "project", project["id"], project["name"]
+            if args.get("file_id"):
+                file, _ = self._file(args["file_id"], caller, project_id=project["id"])
+                kind, item_id, title = "file", file["id"], file["title"]
+            if args.get("anchor_id"):
+                anchor = self._anchor_row(args["anchor_id"], caller)
+                if anchor["project_id"] != project["id"]:
+                    raise StoreError("anchor belongs to a different project", 404)
+                kind, item_id, title = "anchor", anchor["id"], anchor["label"]
+            return {
+                "uri": f"hoard://atlas/{kind}/{item_id}", "kind": kind, "title": title,
+                "scope": {"sphere": project["sphere"], "project": project["id"]},
+            }
+
+    def _memory_card(self, item):
+        response = fam_know.get(
+            item["uri"], scope={"sphere": item["scope"]["sphere"]},
+            include_silenced=True, timeout_s=4,
+        )
+        if not response["ok"]:
+            return {"ok": True, "uri": item["uri"], "state": "unavailable"}
+        for existing in response["result"].get("items", []):
+            if existing["uri"] == item["uri"]:
+                return {"ok": True, "uri": item["uri"], "state": "available", "title": existing["title"]}
+        return {"ok": True, "uri": item["uri"], "state": "missing"}
+
+    def memory_status(self, args, caller):
+        return self._memory_card(self._memory_item(args, caller))
+
+    def memory_publish(self, args, caller):
+        item = self._memory_item(args, caller)
+        card = self._memory_card(item)
+        if card["state"] != "missing":
+            return card
+        key = hashlib.sha256(canonical(item).encode()).hexdigest()
+        response = fam_know.remember(item, idempotency_key=key, timeout_s=4)
+        state = "available" if response["ok"] else "pending" if response.get("queued") else "unavailable"
+        return {"ok": True, "uri": item["uri"], "state": state}

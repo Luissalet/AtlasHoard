@@ -149,3 +149,46 @@ def test_family_links_persist_and_keep_the_exact_locator(catalogue, headless, mo
     link.click()
     page.wait_for_function("() => !document.querySelector('a.hoard-uri[aria-busy=true]')")
     assert opened == [("hoard://example/note/design", "page:2")]
+
+
+def test_publish_atlas_references_without_replacing_existing_cards(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_know
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example collection"})["project"]
+    (Path(project["shared_path"]) / "sketch.txt").write_text("Example", encoding="utf-8")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/sketch.txt",
+    })["file"]
+    saved = {}
+    monkeypatch.setattr(fam_know, "get", lambda uri, **opts: {
+        "ok": True, "result": {"items": [saved[uri]] if uri in saved else []},
+    })
+    monkeypatch.setattr(fam_know, "remember", lambda item, **opts: (
+        saved.setdefault(item["uri"], item) and {"ok": True}
+    ))
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_text("Memoria central", exact=True).click()
+    page.get_by_role("button", name="Publicar referencia").click()
+    page.get_by_text("La referencia está en la memoria central.", exact=True).wait_for()
+    project_uri = "hoard://atlas/project/" + project["id"]
+    assert saved[project_uri]["title"] == "Example collection"
+
+    args = {"project_id": project["id"], "file_id": file["id"]}
+    assert mcp_call(base, token, "atlas_memory_publish", args)["state"] == "available"
+    saved[file["uri"]]["title"] = "Already catalogued"
+    assert mcp_call(base, token, "atlas_memory_publish", args)["title"] == "Already catalogued"
+    assert mcp_call(base, token, "atlas_memory_status", args)["uri"] == file["uri"]
+    assert saved[file["uri"]]["scope"]["project"] == project["id"]
+    anchor = store.dispatch("atlas_anchor_create", {
+        "file_id": file["id"], "kind": "text", "selector": {"quote": "Example"}, "label": "Example place",
+    })["anchor"]
+    page.reload()
+    page.get_by_text("Memoria central", exact=True).click()
+    page.get_by_label("Elemento que se va a compartir").select_option("anchor:" + anchor["id"])
+    page.get_by_role("button", name="Publicar referencia").click()
+    page.get_by_text("La referencia está en la memoria central.", exact=True).wait_for()
+    assert saved[anchor["uri"]]["title"] == "Example place"

@@ -47,6 +47,10 @@ Desde la raíz del repositorio, instala las dependencias de prueba con `python -
 
 El bloque `skills` de `faustus-plugin.json` solicita `shared-project-files`, `revision-aware-media` y `verification-loop`. Si hay skills disponibles junto a los metadatos de Atlas, el puente MCP por stdio las anuncia al conectar y ofrece indicaciones y las herramientas `skills_list`, `skill_read`, `skills_library` y `skills_assign`.
 
+## Memoria central
+
+tlas_memory_status consulta una referencia por su URI de Atlas. tlas_memory_publish publica el título, la dirección y el ámbito de un proyecto o, con ile_id, de un archivo registrado. Si ya hay ficha, conserva la entrada existente. Si la escritura se queda en la cola del cliente, devuelve el estado pending.
+
 ## Enlaces de la familia
 
 tlas_family_reference_save asocia una dirección de familia al proyecto y conserva su fragmento. tlas_family_references lista los enlaces y tlas_family_reference_remove quita una referencia guardada. La interfaz abre el destino con el enlace común de la familia.

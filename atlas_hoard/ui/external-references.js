@@ -196,7 +196,7 @@
       });
       buttons.append(copyButton,check);item.append(buttons,feedback);list.append(item);
     }
-    panel.append(list, fileDiscovery(project, call, refresh), familyReferences(project, call));return panel;
+    panel.append(list, fileDiscovery(project, call, refresh), familyReferences(project, call), centralMemory(view, call));return panel;
   }
 
 
@@ -284,6 +284,78 @@
         save.disabled = false;
       }
     });
+    return details;
+  }
+
+  function centralMemory(view, call) {
+    const english = document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
+    const tr = (es, en) => english ? en : es;
+    const details = node("details", undefined, "external-references");
+    details.append(node("summary", tr("Memoria central", "Central memory")));
+    const label = node("label", tr("Elemento que se va a compartir", "Item to share"));
+    const select = node("select");
+    const project = node("option", tr("Este proyecto", "This project"));
+    project.value = "";
+    select.append(project);
+    const files = node("optgroup"), anchors = node("optgroup");
+    files.label = tr("Archivos", "Files");
+    anchors.label = tr("Anclas", "Anchors");
+    function addOption(group, id, label) {
+      const option = node("option", label);
+      option.value = id;
+      group.append(option);
+    }
+    for (const file of view.files) addOption(files, "file:" + file.id, file.title);
+    if (view.files.length) select.append(files);
+    let loadingAnchors = false;
+    details.addEventListener("toggle", async () => {
+      if (!details.open || anchors.parentNode || loadingAnchors) return;
+      loadingAnchors = true;
+      try {
+        const {anchors:records} = await call("anchor_list", {project_id:view.project.id, limit:500});
+        for (const anchor of records) addOption(anchors, "anchor:" + anchor.id, anchor.label);
+        if (records.length) select.append(anchors);
+      } catch {
+        // A later opening can retry loading anchors.
+      } finally {
+        loadingAnchors = false;
+      }
+    });
+    label.append(select);
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const actions = node("div", undefined, "reference-actions");
+    const read = node("button", tr("Consultar", "Check"), "quiet");
+    const publish = node("button", tr("Publicar referencia", "Publish reference"));
+    read.type = publish.type = "button";
+    actions.append(read, publish);
+    details.append(label, actions, status);
+    select.addEventListener("change", () => { status.textContent = ""; });
+
+    async function run(tool) {
+      read.disabled = publish.disabled = select.disabled = true;
+      status.textContent = tr("Consultando la memoria central…", "Checking central memory…");
+      const args = {project_id:view.project.id};
+      const [kind, id] = select.value.split(":");
+      if (kind) args[kind + "_id"] = id;
+      try {
+        const result = await call(tool, args);
+        const words = {
+          available:tr("La referencia está en la memoria central.", "The reference is in central memory."),
+          missing:tr("Esta referencia aún no está en la memoria central.", "This reference is not in central memory yet."),
+          pending:tr("Publicación pendiente. Puedes reintentar.", "Publication is pending. You can retry."),
+          unavailable:tr("La memoria central no ha podido contestar.", "Central memory could not answer.")
+        };
+        status.textContent = words[result.state] || words.unavailable;
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        read.disabled = publish.disabled = select.disabled = false;
+      }
+    }
+
+    read.addEventListener("click", () => run("memory_status"));
+    publish.addEventListener("click", () => run("memory_publish"));
     return details;
   }
   function installCatalogueSearch() {

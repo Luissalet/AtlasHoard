@@ -556,6 +556,14 @@
           const origin = node("a", tr("Abrir origen de la entrega", "Open delivery source"));
           origin.href = familyAddress(receipt.details.origin);
           row.append(node("p", receipt.details.label), origin, node("p", receipt.result.revision, "path"));
+          if (receipt.details.design) {
+            const design = node("a", tr("Abrir diseño asociado", "Open linked design"));
+            design.href = familyAddress(receipt.details.design);
+            row.append(design, node("p", receipt.details.design.revision, "path"));
+            const columns = receipt.details.columns.map(column => column.unit
+              ? `${column.name} (${column.unit})` : column.name);
+            if (columns.length) row.append(node("p", columns.join(" · "), "muted"));
+          }
           list.append(row);
         }
         status.textContent = response.deliveries.length ? "" :

@@ -41,7 +41,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Sources and derived files** in the file card opens the registered inputs and outputs, with the operation and version of each result. **Publish dependency** links an output to its source in central memory.
 - **Download original** saves the registered file to your device from the search result or the file card.
 - **Image preview** displays a browser-supported image from its search result or file card. The image loads when the preview opens.
-- **Deliveries from other apps** shows the source and confirmed fingerprint of each received file. A family app can confirm an already uploaded file and recover the same receipt.
+- **Deliveries from other apps** shows the source and confirmed fingerprint of each received file. A family app can confirm an already uploaded file and recover the same receipt. Design table receipts also show the exact design revision, its link and the column names.
 - **Revisions and their outputs** shows the observed file fingerprints, the results built from the selected revision, and a download when its bytes are still available.
 - **Table preview** displays the header and first rows of a CSV or TSV from its search result or file card.
 - **Text preview** shows the beginning of a registered UTF-8 or UTF-16 file from a search result or its file card.

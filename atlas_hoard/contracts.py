@@ -16,6 +16,14 @@ DELIVERY = {
 WORK_FILE = field("object", properties={
     "upload_id": field(), "mime": field(), "sha256": field(), "size_bytes": field("integer"), "label": field(),
 }, required=["upload_id", "mime", "sha256", "size_bytes", "label"])
+DESIGN_TABLE = field("object", properties={
+    "table": field("object", properties={
+        "file": FAMILY_REF, "mime": field(), "sha256": field(), "size_bytes": field("integer"),
+    }, required=["file", "mime", "sha256", "size_bytes"]),
+    "design": FAMILY_REF,
+    "columns": field("array", items=field("object", properties={"name": field(), "type": field(), "unit": field()},
+                                         required=["name", "type"])),
+}, required=["table", "design", "columns"])
 RECIPE = {"recipe": field("object", description="Operation/version, model revision and options. Different recipes never share results."),
           "source_ids": field("array", items=field(), minItems=1, maxItems=20)}
 
@@ -68,6 +76,8 @@ def catalogue():
          {**PROJECT, "area": field(enum=["shared", "hoard"]), "app": field()}, ["project_id"], True),
         ("register_work_file", "Confirm an already uploaded file by its project, upload ID, size and digest. Return its Atlas URI and exact revision, and record a replayable family receipt.",
          {**DELIVERY, "payload": WORK_FILE}, [*DELIVERY, "payload"], False),
+        ("register_design_table", "Confirm the current exact revision of a design table already registered in the project. Record its design reference and columns, and return a replayable family receipt.",
+         {**DELIVERY, "payload": DESIGN_TABLE}, [*DELIVERY, "payload"], False),
         ("family_delivery_get", "Recover an earlier confirmed family receipt by its request ID.",
          {"request_id": field()}, ["request_id"], True),
         ("atlas_file_deliveries", "List family receipts for a registered file, including its source, locator and delivered revision.",

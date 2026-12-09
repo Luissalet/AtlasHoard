@@ -1043,3 +1043,46 @@ def test_confirm_an_uploaded_file_and_recover_its_family_receipt(catalogue, head
         link.get_attribute("data-hoard-locator") == origin["locator"]
     )
     page.close()
+
+
+def test_receive_a_design_table_with_its_design_and_exact_revision(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.csv"
+    path.write_bytes(b"part,length\nblue,2\n")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.csv",
+    })["file"]
+
+    design = {"uri": "hoard://example/design/demo", "locator": "part:blue", "revision": "design-rev-2"}
+    table_ref = {"uri": file["uri"], "locator": "range:A1:B2", "revision": file["revision"]}
+    envelope = {
+        "v": 1, "request_id": "example-design-receipt", "flow_id": "example-flow", "origin": design,
+        "project": {"uri": f"hoard://atlas/project/{project['id']}", "revision": "1"},
+        "scope": {"sphere": "personal", "project": project["id"]},
+        "payload": {
+            "table": {"file": table_ref, "mime": "text/csv", "sha256": file["revision"].removeprefix("sha256:"),
+                      "size_bytes": file["size"]},
+            "design": design, "columns": [{"name": "length", "type": "number", "unit": "mm"}],
+        },
+    }
+    receipt = mcp_call(base, token, "register_design_table", envelope)
+    assert receipt["status"] == "done" and receipt["result"] == table_ref
+    assert receipt["details"]["design"] == design
+    path.write_bytes(b"part,length\nblue,8\n")
+    stale = mcp_call(base, token, "register_design_table", {**envelope, "request_id": "new-design-receipt"})
+    assert stale["status"] == "failed" and stale["code"] == "revision_unavailable"
+    assert mcp_call(base, token, "register_design_table", envelope) == receipt
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?file=" + file["id"])
+    page.get_by_text("Deliveries from other apps", exact=True).click()
+    page.get_by_text("design-rev-2", exact=True).wait_for()
+    page.get_by_text("length (mm)", exact=True).wait_for()
+    design_link = page.get_by_role("link", name="Open linked design")
+    assert design_link.is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()

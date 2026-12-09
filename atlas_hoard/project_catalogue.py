@@ -59,6 +59,7 @@ class CatalogueWorkspace(FileHandoffs, Workspace):
             "atlas_files_discover": self.discover_files,
             "atlas_file_upload": self.file_upload,
             "register_work_file": self.register_work_file,
+            "register_design_table": self.register_design_table,
             "family_delivery_get": self.family_delivery_get,
             "atlas_file_deliveries": self.file_deliveries,
             "atlas_files_register_batch": self.register_files,

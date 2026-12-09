@@ -34,6 +34,20 @@ class FileHandoffs:
     def register_work_file(self, args, caller):
         return self._receive_file("register_work_file", args, caller, self._work_file_asset)
 
+    def register_design_table(self, args, caller):
+        return self._receive_file("register_design_table", args, caller, self._design_table_asset)
+
+    def _design_table_asset(self, project_id, payload):
+        table = payload["table"]
+        ref = table["file"]
+        address = fam_open.parse(ref["uri"])
+        if not address or (address["app"], address["kind"]) != ("atlas", "file"):
+            return {"code": "revision_unavailable"}
+        return {
+            "file_id": address["id"], "table_ref": ref, "design": payload["design"], "columns": payload["columns"],
+            **{key: table[key] for key in ("mime", "sha256", "size_bytes")},
+        }
+
     def _work_file_asset(self, project_id, payload):
         row = self.db.execute(
             "SELECT file_id FROM file_uploads WHERE id=? AND project_id=?", (payload["upload_id"], project_id),
@@ -60,13 +74,24 @@ class FileHandoffs:
             asset = resolve(project["id"], args["payload"])
             if "code" in asset:
                 return {"status": "failed", "request_id": request_id, "code": asset["code"], "retryable": True}
-            file, _ = self._file(asset.pop("file_id"), caller, project["id"])
+            unavailable = {"status": "failed", "request_id": request_id, "code": "revision_unavailable", "retryable": True}
+            try:
+                file, _ = self._file(asset.pop("file_id"), caller, project["id"])
+            except StoreError as exc:
+                if exc.status != 404:
+                    raise
+                return unavailable
             row = self._refresh(file, project)
             expected_revision = "sha256:" + asset["sha256"].lower()
-            if row["state"] != "available" or row["revision"] != expected_revision or row["size"] != asset["size_bytes"]:
-                return {"status": "failed", "request_id": request_id, "code": "revision_unavailable", "retryable": True}
+            table_ref = asset.get("table_ref", {})
+            if (row["state"] != "available" or row["revision"] != expected_revision
+                    or row["size"] != asset["size_bytes"] or table_ref.get("revision", expected_revision) != expected_revision):
+                return unavailable
 
             ref = {"uri": f"hoard://atlas/file/{file['id']}", "revision": row["revision"]}
+            if table_ref.get("locator"):
+                ref["locator"] = table_ref["locator"]
+            asset.setdefault("label", row["title"])
             receipt = {"status": "done", "request_id": request_id, "result": ref, "outputs": [],
                        "details": {**asset, "operation": operation, "origin": args["origin"], "flow_id": args["flow_id"]}}
             self.db.execute(

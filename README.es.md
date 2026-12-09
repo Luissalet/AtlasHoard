@@ -86,13 +86,15 @@ Las herramientas cuyo esquema incluye `request_id` lo aceptan como valor opciona
 - El relevo se monta bajo `/api/copilot/*` (exige sesión o token, salvo el script del lanzador) y el script de la página se sirve en `/copilot-context.js`. La política de seguridad de contenido se mantiene estricta.
 - `GET /api/copilot/info` devuelve los metadatos locales y el último destino conocido. Al abrir el panel, el lanzador consulta `?recheck=1` para localizar el destino actual.
 
+**Relacionado en la familia.** Al final de la vista de un proyecto (en todas las pestañas), **Relacionado en la familia** muestra lo que saben del proyecto las demás apps Hoard (enlaces guardados, actas, documentos...), agrupado por aplicación; cada entrada abre el sitio exacto en su app (teclado: flechas, Inicio, Fin, Intro). La página solo envía la URI del proyecto (`hoard://atlas/project/<id>`). El servidor arma la consulta con el nombre y el objetivo guardados del proyecto y pregunta siempre en la esfera del propio proyecto, diga lo que diga la petición; ignora `title`, `text` y `scope` de la página. El servidor de la biblioteca estándar atiende `GET /api/family/related?uri=` (o `?project=<id>`) y `GET /api/family/related/open?uri=&locator=` tras la misma comprobación de sesión o token que el resto de la API, y sirve el elemento común `<hoard-related>` en `GET /api/family/related.js` sin sesión (es un guion estático). La memoria tiene 1,5 s; si tarda o no está, aparece un aviso breve con **Reintentar** y ningún hilo de petición queda ocupado más tiempo. Los iconos de las apps que da el hub se omiten (la política de la página solo carga imágenes de Atlas), así que cada app muestra su inicial. La página no pregunta nada si lleva `data-private`.
+
 **Skills.** El manifiesto solicita `shared-project-files`, `revision-aware-media` y `verification-loop` de la biblioteca de skills de la familia. Cuando hay skills disponibles, el puente por stdio ofrece indicaciones y las herramientas `skills_list`, `skill_read`, `skills_library` y `skills_assign`. Usa `HOARD_SKILLS=0` para desactivar esta integración en el puente.
 
 ## Estructura del proyecto
 
 | Ruta | Contenido |
 |---|---|
-| `atlas_hoard/` | servidor, almacén, anclas, contratos |
+| `atlas_hoard/` | servidor, almacén, anclas, contratos, «Relacionado en la familia» (`family_related.py`) |
 | `atlas_hoard/ui/` | interfaz web |
 | `atlas_hoard/hoard_link/` | biblioteca de la familia incluida (conserva su licencia y atribución) |
 | `mcp_server.py` | puente MCP por stdio |

@@ -86,13 +86,15 @@ Tools whose schema includes `request_id` accept it as an optional value. Reusing
 - The relay is mounted under `/api/copilot/*` (session or token required, except the launcher script) and the page script is served at `/copilot-context.js`. The content security policy stays strict.
 - `GET /api/copilot/info` serves local metadata and the last known destination. The launcher requests `?recheck=1` when the panel opens to discover the current destination.
 
+**Related across the family.** At the end of a project's view (every tab), **Relacionado en la familia** lists what the other Hoards know about the project (saved links, meeting minutes, documents...), grouped by app; each entry opens the exact place in its app (keyboard: arrows, Home, End, Enter). The page sends only the project's URI (`hoard://atlas/project/<id>`). The server builds the question from the stored project name and goal and always asks in the project's own sphere, whatever the request carries; `title`, `text` and `scope` from the page are ignored. The standard-library server answers `GET /api/family/related?uri=` (or `?project=<id>`) and `GET /api/family/related/open?uri=&locator=` behind the same session or token check as the rest of the API, and serves the shared `<hoard-related>` element at `GET /api/family/related.js` without a session (it is a static script). The memory gets 1.5 s; a slow or absent memory gives a short notice with **Reintentar** and never holds a request thread longer. App icons from the hub are left out (the page's policy only loads images from Atlas itself), so each app shows its initial. The page asks nothing when it carries `data-private`.
+
 **Skills.** The manifest requests `shared-project-files`, `revision-aware-media` and `verification-loop` from the family's skill library. When skills are available, the stdio bridge offers prompts and the tools `skills_list`, `skill_read`, `skills_library` and `skills_assign`. Use `HOARD_SKILLS=0` to turn off this integration for the bridge.
 
 ## Project layout
 
 | Path | Contents |
 |---|---|
-| `atlas_hoard/` | server, store, anchors, contracts |
+| `atlas_hoard/` | server, store, anchors, contracts, related across the family (`family_related.py`) |
 | `atlas_hoard/ui/` | web interface |
 | `atlas_hoard/hoard_link/` | vendored family library (keeps its licence and attribution) |
 | `mcp_server.py` | stdio MCP bridge |

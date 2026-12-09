@@ -302,6 +302,12 @@ class Workspace(AnchorMixin):
                 and (not state or r["state"] == state)
                 and all(term in search_text(r["name"] + " " + r["goal"]) for term in terms)]}
 
+    def project_summary(self, project_id, caller="ui"):
+        """Name, goal, sphere and state of one project (no files), with the same membership rule as the tools."""
+        with self._lock:
+            row = self._project(project_id, app_id(caller))
+            return {key: row[key] for key in ("id", "name", "goal", "sphere", "state")}
+
     def project_get(self, args, caller):
         project = self._project(args.get("project_id"), caller)
         files = self.db.execute("SELECT * FROM files WHERE project_id=? ORDER BY relative_path LIMIT 2000", (project["id"],)).fetchall()

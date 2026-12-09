@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from . import __version__
 from .contracts import catalogue
 from .store import StoreError
+from . import family_related
 from .hoard_link import family
 from .hoard_link.copilot import COPILOT_PUBLIC_PATHS
 from .hoard_link.copilot_stdlib import CopilotRelay
@@ -110,8 +111,15 @@ def make_server(store, token, port=0):
             if path in static:
                 file, mime = static[path]
                 return self.reply(file.read_bytes(), content_type=mime)
-            if not self.authorized():
+            if path in family_related.PUBLIC_PATHS:
+                return self.reply(family_related.script(), content_type="text/javascript; charset=utf-8")
+            identity = self.authorized()
+            if not identity:
                 return self.reply({"ok": False, "error": "authentication required"}, 401)
+            if path in family_related.ROUTES:
+                # «Related across the family»: bounded by the shared package's timeout, so this thread is free soon.
+                status, body = family_related.answer(store, path, urlsplit(self.path).query)
+                return self.reply(body, status)
             if path == "/api/agent/tools":
                 return self.reply({"tools": catalogue(), "instructions": "Atlas is shared live filesystem storage. Open/save native files at returned paths. Project membership restricts API access; it is not an OS sandbox."})
             if path == "/api/status":

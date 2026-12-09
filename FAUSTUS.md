@@ -22,6 +22,13 @@ de un archivo registrado, para que Faustus u otro Hoard pueda saltar allí.
 
 Documentación: `docs/ANCHORS.es.md` y `docs/ANCHORS.md`.
 
+## Relacionado en la familia
+
+* Al final de la vista de un proyecto, lo que saben de él las demás apps (por la memoria central), agrupado por app y con enlace al sitio exacto.
+* A la memoria va el nombre del proyecto y unas pocas palabras de su objetivo, en la esfera del proyecto; la página solo manda la URI `hoard://atlas/project/<id>`.
+* Rutas `GET /api/family/related`, `/api/family/related/open` (con sesión o token) y `/api/family/related.js` (pública). Código: `atlas_hoard/family_related.py`.
+* Si la memoria no responde en 1,5 s, aviso breve con **Reintentar**.
+
 ## Pruebas de desarrollo
 
 Desde la raíz del repositorio, instala las dependencias de prueba con `python -m pip install ".[test]"` y ejecuta `python -m pytest`. Si el entorno se creó sin pip, ejecuta primero `python -m ensurepip`. La suite completa usa también Node.js para ejecutar las pruebas de la interfaz.

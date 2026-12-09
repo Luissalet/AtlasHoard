@@ -378,6 +378,46 @@
     return details;
   }
 
+  function datasetAction(file, call) {
+    const panel = node("div", undefined, "reference-actions");
+    panel.lang = tr("es", "en");
+    const button = node("button", tr("Crear conjunto en Nightingale", "Create dataset in Nightingale"), "quiet");
+    button.type = "button";
+    const status = node("span", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    panel.append(button, status);
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      status.textContent = tr("Creando el conjunto de datos…", "Creating the dataset…");
+      const unavailable = tr("Nightingale no ha confirmado la creación.", "Nightingale did not confirm creation.");
+      try {
+        const response = await call("file_dataset_create", {file_id:file.id});
+        if (response.state === "created") {
+          status.textContent = tr("Conjuntos guardados en el proyecto.", "Datasets saved to the project.");
+          const links = node("ul", undefined, "reference-list");
+          for (const dataset of response.datasets) {
+            const row = node("li");
+            const label = response.datasets.length === 1
+              ? tr("Abrir conjunto en Nightingale", "Open dataset in Nightingale") : dataset.title;
+            const link = node("a", label);
+            link.href = dataset.uri;
+            row.append(link);
+            links.append(row);
+          }
+          panel.after(links);
+          refreshOpenFamilyLinks();
+          return;
+        }
+        status.textContent = response.state === "missing"
+          ? tr("El archivo no está en su ruta.", "The file is missing from its path.") : unavailable;
+      } catch {
+        status.textContent = unavailable;
+      }
+      button.disabled = false;
+    });
+    return panel;
+  }
+
   function attachFileActions(call) {
     const card = document.getElementById?.("file-details");
     const detail = typeof fileDetails !== "undefined" ? fileDetails : null;
@@ -385,9 +425,12 @@
       const file = detail.file;
       const actions = node("div", undefined, "reference-actions");
       if (file.exists) actions.append(fileDownload(file));
-      card.querySelector(".file-header").after(
-        actions, filePreview(file.id, call), fileLineage(file, call), studySource(file, call)
-      );
+      const controls = [actions, filePreview(file.id, call), fileLineage(file, call), studySource(file, call)];
+      const path = file.relative_path || file.source_path || "";
+      if (file.exists && /\.(csv|tsv|xlsx|xlsm|parquet|json|jsonl|ndjson|sqlite|sqlite3|db)$/i.test(path)) {
+        controls.push(datasetAction(file, call));
+      }
+      card.querySelector(".file-header").after(...controls);
     }
   }
 

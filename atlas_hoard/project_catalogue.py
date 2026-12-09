@@ -56,6 +56,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_memory_publish": self.memory_publish,
             "atlas_study_card_create": self.study_card_create,
             "atlas_study_source_add": self.study_source_add,
+            "atlas_file_dataset_create": self.file_dataset_create,
         }
         if tool not in handlers:
             return super().dispatch(tool, args, caller)
@@ -623,6 +624,31 @@ class CatalogueWorkspace(Workspace):
         ):
             return {"ok": True, "state": "unconfirmed", "source_ref": source_ref}
         return {"ok": True, "state": "created", "source_ref": source_ref, "result": result}
+
+    def file_dataset_create(self, args, caller):
+        with self._lock:
+            file, project = self._file(args.get("file_id"), app_id(caller))
+            source = self._file_view(file, project)
+            project_id = project["id"]
+        if not source["exists"]:
+            return {"ok": True, "state": "missing", "source_ref": source["uri"], "datasets": []}
+
+        name = f"atlas_{source['id']}_{Path(source['path']).stem}"[:200]
+        response = family.call("nightingale", "data_ingest", {
+            "kind": "file", "path": source["path"], "name": name,
+        }, timeout=100)
+        result = response.get("result")
+        datasets = []
+        if response.get("ok") and isinstance(result, dict) and result.get("ok") is not False and not result.get("isError"):
+            for dataset in result.get("datasets", [result]):
+                if not isinstance(dataset, dict) or type(dataset.get("id")) is not int:
+                    continue
+                uri = f"hoard://nightingale/dataset/{dataset['id']}"
+                title = dataset["name"]
+                self.family_reference_save({"project_id": project_id, "uri": uri, "title": title}, caller)
+                datasets.append({"uri": uri, "title": title})
+        return {"ok": True, "state": "created" if datasets else "unavailable",
+                "source_ref": source["uri"], "datasets": datasets}
 
     def study_source_add(self, args, caller):
         subject = text(args.get("subject"), "subject", required=True)

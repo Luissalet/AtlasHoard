@@ -68,6 +68,8 @@ def catalogue():
          {"file_id": field()}, ["file_id"], True),
         ("atlas_file_lineage_publish", "Publish a recorded output-to-source dependency in central memory. Registers each file card if needed.",
          {"result_id": field(), "source_id": field()}, ["result_id", "source_id"], False),
+        ("atlas_file_dataset_create", "Create datasets in Nightingale from a registered tabular file. Save and return their family addresses on the Atlas project.",
+         {"file_id": field()}, ["file_id"], False),
         ("atlas_file_download", "Get the local HTTP download route and native filename for a registered original. Download the bytes with the existing Atlas session or agent credential.",
          {"file_id": field()}, ["file_id"], True),
         ("atlas_file_preview", "Read the beginning of a registered UTF-8 or UTF-16 text file without updating its revision. Returns missing, unavailable or unsupported if a preview cannot be read.",

@@ -103,6 +103,8 @@ Las herramientas cuyo esquema incluye `request_id` lo aceptan como valor opciona
 
 **Memoria central.** Desde **Memoria central** en el proyecto se puede consultar o publicar su referencia, la de un archivo registrado o la de un ancla. Atlas comparte la dirección estable, el título y el ámbito y conserva las fichas que ya existen.
 
+**Conjuntos de datos.** Usa **Crear conjunto en Nightingale** en la ficha de un archivo tabular para enviar el original. Abre los conjuntos devueltos desde la ficha o desde las referencias guardadas del proyecto.
+
 **Fuentes de cuaderno.** Usa **Añadir como fuente al cuaderno** desde una ficha para registrar el archivo original en una asignatura. Hypatia lo lee en su ubicación y se encarga de indexarlo.
 
 **Tarjetas de estudio.** Crea una tarjeta en Hypatia desde un proyecto o un archivo registrado. La tarjeta conserva la dirección de su origen en Atlas.

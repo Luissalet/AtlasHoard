@@ -761,3 +761,44 @@ def test_download_original_from_search_and_its_file_card(catalogue, headless):
     link = page.locator("#file-details").get_by_role("link", name="Download original")
     assert link.get_attribute("href") == descriptor["download_url"]
     page.close()
+
+
+def test_create_dataset_from_atlas_and_save_the_exact_destination(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.csv"
+    path.write_text("item,quantity\nblue,2\n", encoding="utf-8")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.csv",
+    })["file"]
+
+    def accept(app, tool, args, **opts):
+        assert (app, tool) == ("nightingale", "data_ingest")
+        assert args == {"kind": "file", "path": str(path), "name": f"atlas_{file['id']}_synthetic"}
+        return {"ok": True, "result": {"id": 31, "name": "inventory", "row_count": 1}}
+
+    opened = []
+    monkeypatch.setattr(family, "call", accept)
+    monkeypatch.setattr(fam_open, "open_target", lambda *args, **kwargs: {
+        "ok": True, "url": base, "action": "open", "app": "nightingale", "app_name": "Nightingale", "exact": True,
+    })
+    monkeypatch.setattr(fam_open, "open_in_app", lambda uri, locator, **kwargs: (
+        opened.append(uri) or {"ok": True, "opened": True, "status": 200}
+    ))
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?file=" + file["id"])
+    page.get_by_role("button", name="Create dataset in Nightingale").click()
+    link = page.get_by_role("link", name="Open dataset in Nightingale")
+    link.wait_for()
+    uri = "hoard://nightingale/dataset/31"
+    with page.expect_response(lambda response: response.request.method == "POST"
+                              and response.url.endswith("/api/family/open")):
+        link.click()
+    assert opened == [uri]
+    refs = mcp_call(base, token, "atlas_family_references", {"project_id": project["id"]})
+    assert refs["references"] == [{"uri": uri, "locator": "", "title": "inventory"}]
+    path.unlink()
+    assert mcp_call(base, token, "atlas_file_dataset_create", {"file_id": file["id"]})["state"] == "missing"
+    page.close()

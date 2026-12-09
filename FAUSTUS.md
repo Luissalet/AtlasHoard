@@ -85,6 +85,8 @@ El bloque `skills` de `faustus-plugin.json` solicita `shared-project-files`, `re
 
 ## Fuentes de estudio
 
+`atlas_file_dataset_create` recibe un archivo tabular registrado. Nightingale lee su ruta original, crea los conjuntos y devuelve sus direcciones. Atlas guarda cada dirección como referencia del proyecto.
+
 `atlas_study_source_add` registra un archivo como fuente de una asignatura de Hypatia. Envía la ruta original al cuaderno y solicita el alta sin esperar a la indexación. La ficha de Atlas conserva su URI.
 
 ## Tarjetas de estudio

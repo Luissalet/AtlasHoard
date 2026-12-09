@@ -598,3 +598,32 @@ def test_send_atlas_file_to_a_hypatia_notebook_in_place(catalogue, headless, mon
     assert calls == [("hypatia", "source_add", {
         "subject": "Example study", "path": str(path), "wait_s": 0,
     })] * 2
+
+
+def test_add_cross_project_search_result_as_a_reference(catalogue, headless):
+    store, base, token = catalogue
+    destination = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    project = store.dispatch("atlas_project_create", {"name": "Example library"})["project"]
+    path = Path(project["shared_path"]) / "sketch.txt"
+    path.write_text("Invented inventory note", encoding="utf-8")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/sketch.txt",
+    })["file"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + destination["id"])
+    page.get_by_role("heading", name="Example inventory", exact=True).wait_for()
+    page.get_by_text("Find files across projects", exact=True).click()
+    page.get_by_label("Title or path").fill("sketch")
+    page.get_by_role("button", name="Search files", exact=True).click()
+    page.get_by_role("button", name="Add link to open project").click()
+    page.get_by_text("Link added to Example inventory.", exact=True).wait_for()
+    page.get_by_text("Saved family links", exact=True).click()
+    saved = page.locator("#atlas-family-links").get_by_role("link", name="sketch.txt", exact=True)
+    assert saved.get_attribute("href") == file["uri"]
+
+    expected = {"uri": file["uri"], "title": "sketch.txt", "locator": ""}
+    args = {"project_id": destination["id"]}
+    assert mcp_call(base, token, "atlas_family_references", args)["references"] == [expected]
+    assert mcp_call(base, token, "atlas_files_search", args)["files"] == []

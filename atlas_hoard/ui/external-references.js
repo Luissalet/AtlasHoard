@@ -575,6 +575,10 @@
     return reference.locator ? reference.uri.split("#", 1)[0] + "#" + encodeURIComponent(reference.locator) : reference.uri;
   }
 
+  function refreshOpenFamilyLinks() {
+    document.getElementById("atlas-family-links")?.dispatchEvent(new Event("atlas:family-link-saved"));
+  }
+
   const relatedSavers = new WeakMap();
 
   function offerToSaveRelated(event) {
@@ -614,7 +618,7 @@
         });
         status.textContent = tr("Relacionado guardado en el proyecto.", "Related item saved to project.");
         if (form.isConnected) {
-          document.getElementById("atlas-family-links")?.dispatchEvent(new Event("atlas:family-link-saved"));
+          refreshOpenFamilyLinks();
         }
       } catch (error) {
         status.textContent = error.message;
@@ -940,6 +944,32 @@
     });
     return details;
   }
+  function addCatalogueLinkButton(file, status) {
+    const button = node("button", tr("Añadir enlace al proyecto abierto", "Add link to open project"), "quiet");
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      const destination = typeof activeProject !== "undefined" ? activeProject : null;
+      if (!destination) {
+        status.textContent = tr("Abre un proyecto para añadir el enlace.", "Open a project to add the link.");
+        return;
+      }
+      button.disabled = true;
+      status.textContent = tr("Guardando enlace…", "Saving link…");
+      try {
+        await call("family_reference_save", {
+          project_id:destination.id, uri:file.uri, title:file.title.slice(0, 200),
+        });
+        status.textContent = tr(`Enlace añadido a ${destination.name}.`, `Link added to ${destination.name}.`);
+        if (activeProject?.id === destination.id) refreshOpenFamilyLinks();
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+    return button;
+  }
+
   function installCatalogueSearch() {
     const marker = document.getElementById("project-filter-status");
     if (!marker) return;
@@ -1078,7 +1108,9 @@
           const row = node("li");
           const link = node("a", file.title, "path");
           link.href = "/?file=" + encodeURIComponent(file.id);
-          row.append(link, node("p", file.project, "muted"), copyAddressButton(file.uri, status), filePreview(file.id, call));
+          const actions = node("div", undefined, "reference-actions");
+          actions.append(copyAddressButton(file.uri, status), addCatalogueLinkButton(file, status));
+          row.append(link, node("p", file.project, "muted"), actions, filePreview(file.id, call));
           if (!file.exists) row.append(node("small", tr("No encontrado en disco", "Missing from disk")));
           hits.append(row);
         }

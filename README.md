@@ -105,7 +105,7 @@ Tools whose schema includes `request_id` accept it as an optional value. Reusing
 
 **Central memory.** Open **Central memory** in the project view to look up or publish its reference, or that of a registered file or anchor. Atlas shares the stable address, title and scope and keeps existing cards.
 
-**Datasets.** From a tabular file card, use **Create dataset in Nightingale** to send the original. Open the returned datasets from the same card or from the project's saved references.
+**Datasets.** From a tabular file card, use **Create dataset in Nightingale** to send the original. The source card and the project's saved references keep direct links to the datasets. **Publish source link** records the connection from a dataset to this file in central memory.
 
 **Notebook sources.** Use **Add notebook source** from a file card to register the original with a subject in Hypatia. Hypatia reads it in place and handles indexing.
 

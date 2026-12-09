@@ -873,3 +873,55 @@ def test_preview_delimited_table_before_opening_a_file(catalogue, headless):
     page.locator("#file-details").get_by_text("Table preview", exact=True).click()
     page.get_by_role("table", name=file["title"]).get_by_role("cell", name="blue;green").wait_for()
     page.close()
+
+
+def test_publish_dataset_lineage_from_the_reopened_source_card(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_know, fam_open
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory", "sphere": "work"})["project"]
+    (Path(project["shared_path"]) / "synthetic.csv").write_text("item,quantity\nblue,2\n", encoding="utf-8")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.csv",
+    })["file"]
+
+    dataset_uri = "hoard://nightingale/dataset/31"
+    cards, relations = {}, []
+
+    def memory_get(uri, **opts):
+        return {"ok": True, "result": {"items": [cards[uri]] if uri in cards else []}}
+
+    def remember(item, **opts):
+        cards[item["uri"]] = item
+        return {"ok": True}
+
+    def family_call(app, tool, args, **opts):
+        if (app, tool) == ("nightingale", "data_ingest"):
+            return {"ok": True, "result": {"id": 31, "name": "inventory"}}
+        assert (app, tool) == ("mopple", "mopple_relate")
+        relations.append(args)
+        return {"ok": True}
+
+    monkeypatch.setattr(family, "call", family_call)
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    monkeypatch.setattr(fam_know, "get", memory_get)
+    monkeypatch.setattr(fam_know, "remember", remember)
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?file=" + file["id"])
+    page.get_by_role("button", name="Create dataset in Nightingale").click()
+    page.get_by_role("link", name="Open dataset in Nightingale").wait_for()
+    page.reload()
+    link = page.locator("#file-details").get_by_role("link", name="Open dataset in Nightingale")
+    link.wait_for()
+    page.get_by_role("button", name="Publish source link for inventory").click()
+    page.get_by_text("Source link published to central memory.", exact=True).wait_for()
+
+    result = mcp_call(base, token, "atlas_file_dataset_list", {"file_id": file["id"]})
+    assert result["datasets"] == [{"uri": dataset_uri, "title": "inventory"}]
+    assert set(cards) == {dataset_uri, file["uri"]}
+    assert len(relations) == 1
+    assert (relations[0]["from_uri"], relations[0]["to_uri"], relations[0]["rel"]) == (
+        dataset_uri, file["uri"], "derived_from",
+    )
+    assert relations[0]["scope"] == {"sphere": "work", "project": project["id"]}
+    page.close()

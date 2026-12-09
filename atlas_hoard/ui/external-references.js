@@ -472,13 +472,68 @@
   }
 
   function datasetAction(file, call) {
-    const panel = node("div", undefined, "reference-actions");
+    const panel = node("section");
     panel.lang = tr("es", "en");
+    const actions = node("div", undefined, "reference-actions");
     const button = node("button", tr("Crear conjunto en Nightingale", "Create dataset in Nightingale"), "quiet");
     button.type = "button";
-    const status = node("span", undefined, "reference-feedback");
+    button.hidden = !file.exists;
+    button.disabled = true;
+    const status = node("span", tr("Buscando conjuntos vinculados…", "Looking for linked datasets…"), "reference-feedback");
     status.setAttribute("role", "status");
-    panel.append(button, status);
+    const links = node("ul", undefined, "reference-list");
+    actions.append(button, status);
+    panel.append(actions, links);
+
+    function showDatasets(datasets) {
+      links.replaceChildren();
+      button.hidden = !file.exists || datasets.length > 0;
+      for (const dataset of datasets) {
+        const row = node("li");
+        const label = datasets.length === 1
+          ? tr("Abrir conjunto en Nightingale", "Open dataset in Nightingale") : dataset.title;
+        const link = node("a", label);
+        link.href = dataset.uri;
+        const publish = node("button", tr("Publicar origen", "Publish source link"), "quiet");
+        publish.type = "button";
+        publish.setAttribute("aria-label", tr(`Publicar origen de ${dataset.title}`, `Publish source link for ${dataset.title}`));
+        const feedback = node("p", undefined, "reference-feedback");
+        feedback.setAttribute("role", "status");
+        publish.addEventListener("click", async () => {
+          publish.disabled = true;
+          feedback.textContent = tr("Publicando origen…", "Publishing source link…");
+          const unavailable = tr("La memoria no ha confirmado el vínculo.", "Central memory did not confirm the link.");
+          try {
+            const response = await call("file_dataset_publish", {file_id:file.id, uri:dataset.uri});
+            if (response.state === "linked") {
+              feedback.textContent = tr("Origen publicado en la memoria.", "Source link published to central memory.");
+              return;
+            }
+            feedback.textContent = response.state === "pending"
+              ? tr("La ficha está pendiente de publicación. Vuelve a probar en unos segundos.",
+                   "The card is waiting to publish. Try again in a few seconds.") : unavailable;
+          } catch {
+            feedback.textContent = unavailable;
+          }
+          publish.disabled = false;
+        });
+        row.append(link, publish, feedback);
+        links.append(row);
+      }
+    }
+
+    async function loadDatasets() {
+      try {
+        const response = await call("file_dataset_list", {file_id:file.id});
+        showDatasets(response.datasets);
+        status.textContent = "";
+      } catch {
+        status.textContent = tr("No se pudieron leer los conjuntos vinculados.", "Could not read the linked datasets.");
+      } finally {
+        button.disabled = false;
+      }
+    }
+
     button.addEventListener("click", async () => {
       button.disabled = true;
       status.textContent = tr("Creando el conjunto de datos…", "Creating the dataset…");
@@ -487,27 +542,19 @@
         const response = await call("file_dataset_create", {file_id:file.id});
         if (response.state === "created") {
           status.textContent = tr("Conjuntos guardados en el proyecto.", "Datasets saved to the project.");
-          const links = node("ul", undefined, "reference-list");
-          for (const dataset of response.datasets) {
-            const row = node("li");
-            const label = response.datasets.length === 1
-              ? tr("Abrir conjunto en Nightingale", "Open dataset in Nightingale") : dataset.title;
-            const link = node("a", label);
-            link.href = dataset.uri;
-            row.append(link);
-            links.append(row);
-          }
-          panel.after(links);
+          showDatasets(response.datasets);
           refreshOpenFamilyLinks();
-          return;
+        } else {
+          status.textContent = response.state === "missing"
+            ? tr("El archivo no está en su ruta.", "The file is missing from its path.") : unavailable;
         }
-        status.textContent = response.state === "missing"
-          ? tr("El archivo no está en su ruta.", "The file is missing from its path.") : unavailable;
       } catch {
         status.textContent = unavailable;
+      } finally {
+        button.disabled = false;
       }
-      button.disabled = false;
     });
+    loadDatasets();
     return panel;
   }
 
@@ -520,7 +567,7 @@
       if (file.exists) actions.append(fileDownload(file));
       const controls = [actions, filePreview(file, call), fileLineage(file, call), studySource(file, call)];
       const path = file.relative_path || file.source_path || "";
-      if (file.exists && /\.(csv|tsv|xlsx|xlsm|parquet|json|jsonl|ndjson|sqlite|sqlite3|db)$/i.test(path)) {
+      if (/\.(csv|tsv|xlsx|xlsm|parquet|json|jsonl|ndjson|sqlite|sqlite3|db)$/i.test(path)) {
         controls.push(datasetAction(file, call));
       }
       card.querySelector(".file-header").after(...controls);

@@ -47,6 +47,9 @@ class CatalogueWorkspace(Workspace):
                 file_id TEXT REFERENCES files(id))""")
             self.db.execute("""CREATE TABLE IF NOT EXISTS project_pins (
                 project_id TEXT PRIMARY KEY REFERENCES projects(id))""")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS file_datasets (
+                file_id TEXT NOT NULL REFERENCES files(id), uri TEXT NOT NULL, title TEXT NOT NULL,
+                PRIMARY KEY (file_id, uri))""")
 
     def dispatch(self, tool, args=None, caller="hub"):
         handlers = {
@@ -76,6 +79,8 @@ class CatalogueWorkspace(Workspace):
             "atlas_study_card_create": self.study_card_create,
             "atlas_study_source_add": self.study_source_add,
             "atlas_file_dataset_create": self.file_dataset_create,
+            "atlas_file_dataset_list": self.file_dataset_list,
+            "atlas_file_dataset_publish": self.file_dataset_publish,
         }
         if tool not in handlers:
             return super().dispatch(tool, args, caller)
@@ -576,17 +581,20 @@ class CatalogueWorkspace(Workspace):
         with self._lock, self.db:
             project = self._project(args.get("project_id"), app_id(caller))
             uri, locator = address["uri"], address["locator"] or ""
-            self.db.execute(
-                """INSERT INTO family_references VALUES (?, ?, ?, ?)
-                   ON CONFLICT(project_id, uri, locator) DO UPDATE SET title=excluded.title
-                   WHERE excluded.title != ''""",
-                (project["id"], uri, locator, title),
-            )
+            self._save_family_reference(project["id"], uri, locator, title)
             row = self.db.execute(
                 "SELECT uri, locator, title FROM family_references WHERE project_id=? AND uri=? AND locator=?",
                 (project["id"], uri, locator),
             ).fetchone()
             return {"ok": True, "reference": dict(row)}
+
+    def _save_family_reference(self, project_id, uri, locator, title):
+        self.db.execute(
+            """INSERT INTO family_references VALUES (?, ?, ?, ?)
+               ON CONFLICT(project_id, uri, locator) DO UPDATE SET title=excluded.title
+               WHERE excluded.title != ''""",
+            (project_id, uri, locator, title),
+        )
 
     def family_reference_publish(self, args, caller):
         target = fam_open.parse(args.get("uri"))
@@ -715,11 +723,50 @@ class CatalogueWorkspace(Workspace):
                 if not isinstance(dataset, dict) or type(dataset.get("id")) is not int:
                     continue
                 uri = f"hoard://nightingale/dataset/{dataset['id']}"
-                title = dataset["name"]
-                self.family_reference_save({"project_id": project_id, "uri": uri, "title": title}, caller)
-                datasets.append({"uri": uri, "title": title})
+                datasets.append({"uri": uri, "title": dataset["name"]})
+        if datasets:
+            with self._lock, self.db:
+                for dataset in datasets:
+                    self._save_family_reference(project_id, dataset["uri"], "", dataset["title"])
+                    self.db.execute(
+                        """INSERT INTO file_datasets VALUES (?, ?, ?)
+                           ON CONFLICT(file_id, uri) DO UPDATE SET title=excluded.title""",
+                        (file["id"], dataset["uri"], dataset["title"]),
+                    )
         return {"ok": True, "state": "created" if datasets else "unavailable",
                 "source_ref": source["uri"], "datasets": datasets}
+
+    def file_dataset_list(self, args, caller):
+        with self._lock:
+            file, _ = self._file(args.get("file_id"), app_id(caller))
+            rows = self.db.execute(
+                "SELECT uri, title FROM file_datasets WHERE file_id=? ORDER BY title COLLATE NOCASE, uri",
+                (file["id"],),
+            )
+            return {"ok": True, "datasets": [dict(row) for row in rows]}
+
+    def file_dataset_publish(self, args, caller):
+        with self._lock:
+            file, project = self._file(args.get("file_id"), app_id(caller))
+            dataset = self.db.execute(
+                "SELECT uri, title FROM file_datasets WHERE file_id=? AND uri=?",
+                (file["id"], args.get("uri")),
+            ).fetchone()
+            if dataset is None:
+                raise StoreError("dataset not found for this file", 404)
+            source = self._reference_item({"project_id": project["id"], "file_id": file["id"]}, caller)
+            output = {**dict(dataset), "scope": source["scope"], "kind": "dataset"}
+
+        for item in (source, output):
+            card = self._publish_memory_item(item)
+            if card["state"] != "available":
+                return card
+        relation = {
+            "from_uri": output["uri"], "to_uri": source["uri"], "rel": "derived_from",
+            "scope": source["scope"], "from_label": output["title"], "to_label": source["title"],
+        }
+        return {"ok": True, "state": self._publish_memory_relation(relation),
+                "from_uri": output["uri"], "to_uri": source["uri"]}
 
     def study_source_add(self, args, caller):
         subject = text(args.get("subject"), "subject", required=True)

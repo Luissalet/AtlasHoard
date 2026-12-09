@@ -455,3 +455,45 @@ def test_text_preview_opens_inside_the_search_result(catalogue, headless):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     result = mcp_call(base, token, "atlas_file_preview", {"file_id": file["id"]})
     assert result == {"ok": True, "state": "ready", "text": text, "truncated": False}
+
+
+def test_publish_saved_link_as_a_relation_in_central_memory(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_know
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory", "sphere": "work"})["project"]
+    project_uri = "hoard://atlas/project/" + project["id"]
+    target_uri = "hoard://example/note/design"
+    args = {"project_id": project["id"], "uri": target_uri + "#page%3A2"}
+    store.dispatch("atlas_family_reference_save", {**args, "title": "Synthetic design"})
+    cards, published = {}, []
+
+    def memory_get(uri, **opts):
+        return {"ok": True, "result": {"items": [cards[uri]] if uri in cards else []}}
+
+    def memory_remember(item, **opts):
+        cards[item["uri"]] = item
+        return {"ok": True}
+
+    def publish_relation(app, tool, arguments, **opts):
+        assert (app, tool) == ("mopple", "mopple_relate")
+        published.append(arguments)
+        return {"ok": True, "result": {"ok": True}}
+
+    monkeypatch.setattr(fam_know, "get", memory_get)
+    monkeypatch.setattr(fam_know, "remember", memory_remember)
+    monkeypatch.setattr(family, "call", publish_relation)
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_text("Enlaces guardados de la familia", exact=True).click()
+    page.get_by_role("button", name="Vincular en la memoria").click()
+    page.get_by_text("Relación guardada en la memoria central.", exact=True).wait_for()
+
+    result = mcp_call(base, token, "atlas_family_reference_publish", args)
+    assert result == {"ok": True, "state": "linked", "from_uri": project_uri,
+                      "to_uri": target_uri, "locator": "page:2"}
+    assert cards[project_uri]["title"] == "Example inventory"
+    assert published[0] == published[1]
+    assert published[0]["to_label"] == "Synthetic design · page:2"
+    assert published[0]["scope"] == {"sphere": "work", "project": project["id"]}

@@ -30,6 +30,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_family_references": self.family_references,
             "atlas_family_search": self.family_search,
             "atlas_family_reference_save": self.family_reference_save,
+            "atlas_family_reference_publish": self.family_reference_publish,
             "atlas_family_reference_remove": self.family_reference_remove,
             "atlas_memory_status": self.memory_status,
             "atlas_memory_publish": self.memory_publish,
@@ -269,6 +270,37 @@ class CatalogueWorkspace(Workspace):
             ).fetchone()
             return {"ok": True, "reference": dict(row)}
 
+    def family_reference_publish(self, args, caller):
+        target = fam_open.parse(args.get("uri"))
+        if not target or not target["id"]:
+            raise StoreError("use a family element address")
+        project_args = {"project_id": args.get("project_id")}
+        origin = self._reference_item(project_args, caller)
+        published = self._publish_memory_item(origin)
+        if published["state"] != "available":
+            return published
+        with self._lock:
+            saved = self.db.execute(
+                "SELECT title FROM family_references WHERE project_id=? AND uri=? AND locator=?",
+                (origin["scope"]["project"], target["uri"], target["locator"] or ""),
+            ).fetchone()
+        label = (saved["title"] if saved else "") or target["uri"]
+        if target["locator"]:
+            label += " · " + target["locator"]
+        relation = {
+            "from_uri": origin["uri"], "to_uri": target["uri"],
+            "rel": "references", "scope": origin["scope"],
+            "from_label": origin["title"], "to_label": label,
+        }
+        relation["idempotency_key"] = hashlib.sha256(canonical(relation).encode()).hexdigest()
+        response = family.call("mopple", "mopple_relate", relation, timeout=6)
+        result = response.get("result")
+        accepted = response.get("ok") and not (
+            isinstance(result, dict) and (result.get("ok") is False or result.get("isError"))
+        )
+        return {"ok": True, "state": "linked" if accepted else "unavailable",
+                "from_uri": origin["uri"], "to_uri": target["uri"], "locator": target["locator"]}
+
     def family_reference_remove(self, args, caller):
         address = fam_open.parse(args.get("uri"))
         if not address or not address["id"]:
@@ -315,7 +347,9 @@ class CatalogueWorkspace(Workspace):
         return self._memory_card(self._reference_item(args, caller))
 
     def memory_publish(self, args, caller):
-        item = self._reference_item(args, caller)
+        return self._publish_memory_item(self._reference_item(args, caller))
+
+    def _publish_memory_item(self, item):
         card = self._memory_card(item)
         if card["state"] != "missing":
             return card

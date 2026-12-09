@@ -627,7 +627,26 @@
             }
           });
           const line = node("div", undefined, "reference-actions");
-          line.append(link, copyAddressButton(address, status), remove);
+          const publish = node("button", tr("Vincular en la memoria", "Link in central memory"), "quiet");
+          publish.type = "button";
+          publish.addEventListener("click", async () => {
+            publish.disabled = true;
+            status.textContent = tr("Guardando relación…", "Saving relationship…");
+            try {
+              const result = await call("family_reference_publish", {project_id, uri:address});
+              const messages = {
+                linked:tr("Relación guardada en la memoria central.", "Relationship saved in central memory."),
+                pending:tr("La publicación del proyecto está pendiente. Puedes reintentar.", "Project publication is pending. You can retry."),
+                unavailable:tr("La memoria central no ha confirmado la relación.", "Central memory did not confirm the relationship."),
+              };
+              status.textContent = messages[result.state] || messages.unavailable;
+            } catch (error) {
+              status.textContent = error.message;
+            } finally {
+              publish.disabled = false;
+            }
+          });
+          line.append(link, copyAddressButton(address, status), publish, remove);
           row.append(line);
           list.append(row);
         }

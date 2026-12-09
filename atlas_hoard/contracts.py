@@ -32,6 +32,8 @@ def catalogue():
          PROJECT, ["project_id"], True),
         ("atlas_family_reference_save", "Save or rename a family element reference in a project. Repeat the same address to reuse the existing reference. Include its fragment for an exact locator.",
          {**PROJECT, "uri": field(), "title": field()}, ["project_id", "uri"], False),
+        ("atlas_family_reference_publish", "Publish a reference from an Atlas project to a family item in central memory. Creates the project card if needed and includes the destination locator in the relationship label.",
+         {**PROJECT, "uri": field()}, ["project_id", "uri"], False),
         ("atlas_family_reference_remove", "Remove a family reference from a project. Does not change the original element.",
          {**PROJECT, "uri": field()}, ["project_id", "uri"], False),
         ("atlas_memory_status", "Find the central-memory card for a project, registered file or anchor by its stable Atlas address.",

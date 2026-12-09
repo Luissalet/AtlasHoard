@@ -249,6 +249,8 @@ class CatalogueWorkspace(Workspace):
         with self._lock:
             file, project = self._file(args.get("file_id"), app_id(caller))
             source = self._file_view(file, project)
+        if not source["exists"]:
+            return {"ok": True, "state": "missing"}
         return self._file_excerpt(Path(source["path"]), 8192)
 
     @staticmethod

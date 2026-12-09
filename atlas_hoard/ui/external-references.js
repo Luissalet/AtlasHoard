@@ -3,6 +3,7 @@
 (function (root) {
   const drafts = new Map(), checks = new Map();
   let activePanel = null, activeDraft = null, activeReferenceProject = null;
+  let focusCatalogue;
   const node = (tag, text, cls) => { const el=document.createElement(tag); if(text!==undefined)el.textContent=text; if(cls)el.className=cls; return el; };
   const defaults = project => ({source_path:"", title:"", app:project.owner});
   const english = () => document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
@@ -482,15 +483,16 @@
     const status = node("span", tr("Buscando conjuntos vinculados…", "Looking for linked datasets…"), "reference-feedback");
     status.setAttribute("role", "status");
     const links = node("ul", undefined, "reference-list");
+    const savedDatasets = new Map();
     actions.append(button, status);
     panel.append(actions, links);
 
     function showDatasets(datasets) {
+      for (const dataset of datasets) savedDatasets.set(dataset.uri, dataset);
       links.replaceChildren();
-      button.hidden = !file.exists || datasets.length > 0;
-      for (const dataset of datasets) {
+      for (const dataset of savedDatasets.values()) {
         const row = node("li");
-        const label = datasets.length === 1
+        const label = savedDatasets.size === 1
           ? tr("Abrir conjunto en Nightingale", "Open dataset in Nightingale") : dataset.title;
         const link = node("a", label);
         link.href = dataset.uri;
@@ -716,7 +718,11 @@
       });
       nav.append(shortcut);
     }
-    nav.append(projectPinButton(project));
+    const catalogue = node("button", tr("Ir al catálogo de archivos", "Open file catalogue"), "quiet");
+    catalogue.type = "button";
+    catalogue.setAttribute("aria-keyshortcuts", "Control+K Meta+K");
+    catalogue.addEventListener("click", () => focusCatalogue?.());
+    nav.append(catalogue, projectPinButton(project));
     heading.append(nav);
   }
 
@@ -1345,6 +1351,16 @@
     pins.append(node("summary", tr("Búsquedas fijadas", "Pinned searches")), pinsStatus, pinsList);
     section.append(pins, form, status, pin, hits, more);
     marker.after(section);
+    focusCatalogue = () => {
+      section.open = true;
+      query.focus();
+    };
+    document.addEventListener("keydown", event => {
+      if (event.defaultPrevented || event.isComposing || event.shiftKey || event.altKey ||
+          !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      event.preventDefault();
+      focusCatalogue();
+    });
     let offset = 0, filters;
     const saved = new URLSearchParams(location.search);
     const queryParam = "catalogue";

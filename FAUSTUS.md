@@ -35,7 +35,7 @@ Las fichas y los resultados de `atlas_catalogue_search` incluyen `image_preview_
 
 ## Búsqueda entre proyectos
 
-`atlas_catalogue_search` busca archivos registrados por título o ruta entre los proyectos accesibles. Acepta filtros de ámbito y presencia en disco. Devuelve 20 fichas por página con la URI de cada archivo. Pasa `offset` para avanzar. En el resultado se puede copiar la URI o abrir su ficha. La dirección del navegador permite recuperar la búsqueda y sus filtros al volver desde un resultado. Desde la lista se puede guardar una URI en los enlaces del proyecto activo.
+`atlas_catalogue_search` busca archivos registrados por título o ruta entre los proyectos accesibles. Acepta filtros de ámbito y presencia en disco. Devuelve 20 fichas por página con la URI de cada archivo. Pasa `offset` para avanzar. En el resultado se puede copiar la URI o abrir su ficha. El catálogo se enfoca con Ctrl+K, ⌘K o desde los accesos del proyecto. La dirección del navegador permite recuperar la búsqueda y sus filtros al volver desde un resultado. Desde la lista se puede guardar una URI en los enlaces del proyecto activo.
 
 `atlas_catalogue_pin` fija una búsqueda con su texto, ámbito y disponibilidad. `atlas_catalogue_pins` lista las búsquedas fijadas y `atlas_catalogue_unpin` quita una por ID. En el navegador se pueden reabrir desde la búsqueda entre proyectos.
 

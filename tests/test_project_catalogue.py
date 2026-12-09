@@ -913,6 +913,7 @@ def test_publish_dataset_lineage_from_the_reopened_source_card(catalogue, headle
     page.reload()
     link = page.locator("#file-details").get_by_role("link", name="Open dataset in Nightingale")
     link.wait_for()
+    assert page.get_by_role("button", name="Create dataset in Nightingale").is_enabled()
     page.get_by_role("button", name="Publish source link for inventory").click()
     page.get_by_text("Source link published to central memory.", exact=True).wait_for()
 
@@ -924,4 +925,32 @@ def test_publish_dataset_lineage_from_the_reopened_source_card(catalogue, headle
         dataset_uri, file["uri"], "derived_from",
     )
     assert relations[0]["scope"] == {"sphere": "work", "project": project["id"]}
+    page.close()
+
+
+def test_open_the_catalogue_from_a_project_and_with_the_global_shortcut(catalogue, headless):
+    store, base, _ = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    (Path(project["shared_path"]) / "synthetic.txt").write_text("Example catalogue entry", encoding="utf-8")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.txt", "title": "Synthetic entry",
+    })["file"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.goto(base + "/?project=" + project["id"])
+    query = page.get_by_label("Título o ruta")
+    nav = page.get_by_role("navigation", name="Accesos del proyecto")
+    nav.get_by_role("button", name="Ir al catálogo de archivos").click()
+    assert query.evaluate("(el) => el === document.activeElement")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_text("Buscar archivos en todos los proyectos", exact=True).click()
+    assert not query.is_visible()
+
+    page.keyboard.press("Control+k")
+    assert query.evaluate("(el) => el === document.activeElement")
+    query.fill(file["title"])
+    query.press("Enter")
+    link = page.get_by_role("link", name=file["title"])
+    link.wait_for()
+    assert link.get_attribute("href") == "/?file=" + file["id"]
     page.close()

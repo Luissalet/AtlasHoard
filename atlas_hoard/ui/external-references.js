@@ -272,10 +272,48 @@
     return details;
   }
 
-  function attachFilePreview(call) {
+  function studySource(file, call) {
+    const details = node("details", undefined, "external-references");
+    details.lang = tr("es", "en");
+    details.append(node("summary", tr("Añadir como fuente al cuaderno", "Add notebook source")));
+    const form = node("form", undefined, "project-filter");
+    const label = node("label", tr("Asignatura del cuaderno", "Notebook subject"), "wide");
+    const subject = node("input");
+    subject.required = true;
+    label.append(subject);
+    const submit = node("button", tr("Enviar fuente a Hypatia", "Send source to Hypatia"), "wide");
+    submit.type = "submit";
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    form.append(label, submit);
+    details.append(form, status);
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      status.textContent = tr("Registrando la fuente…", "Registering source…");
+      try {
+        const response = await call("study_source_add", {file_id:file.id, subject:subject.value});
+        const messages = {
+          registered:tr("Hypatia ha aceptado la fuente.", "Hypatia accepted the source."),
+          missing:tr("El archivo no está en su ruta.", "The file is missing from its path."),
+          unavailable:tr("Hypatia no ha confirmado el registro.", "Hypatia did not confirm registration."),
+        };
+        status.textContent = messages[response.state];
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    return details;
+  }
+
+  function attachFileActions(call) {
     const card = document.getElementById?.("file-details");
     const detail = typeof fileDetails !== "undefined" ? fileDetails : null;
-    if (card && detail?.file) card.querySelector(".file-header").after(filePreview(detail.file.id, call));
+    if (card && detail?.file) {
+      card.querySelector(".file-header").after(filePreview(detail.file.id, call), studySource(detail.file, call));
+    }
   }
 
   function attachFileRelink(view, call, refresh) {
@@ -445,7 +483,7 @@
     const project=view.project;
     rememberOpened(view);
     attachFileRelink(view, call, refresh);
-    attachFilePreview(call);
+    attachFileActions(call);
     let draft=drafts.get(project.id);
     if(!draft){draft={values:defaults(project),open:false,saving:false,requestId:null,error:""};drafts.set(project.id,draft);}
     const panel=node("section",undefined,"external-references");panel.setAttribute("aria-label","Referencias externas del proyecto");

@@ -100,6 +100,8 @@ Tools whose schema includes `request_id` accept it as an optional value. Reusing
 
 **Central memory.** Open **Central memory** in the project view to look up or publish its reference, or that of a registered file or anchor. Atlas shares the stable address, title and scope and keeps existing cards.
 
+**Notebook sources.** Use **Add notebook source** from a file card to register the original with a subject in Hypatia. Hypatia reads it in place and handles indexing.
+
 **Study cards.** Create a card in Hypatia from the project or a registered file. The card keeps a link to its Atlas source.
 
 **Family links.** **Link in central memory** publishes the relationship from the project to a saved address and includes its locator in the relationship label. Save a suggestion from the related panel to keep its exact address and title on the project. Search central memory in the project scope. Open a match directly or save it to the project from the result. Save a family address under **Saved family links** to keep it on the project and reopen the same element and location. Other apps can save an address with `atlas_family_reference_save`. A `hoard://<app>/<type>/<id>` written in a project's goal, a file's card or an anchor's comments becomes a link «app · title» that opens the exact place in its app (the standard-library server answers `GET`/`POST /api/family/open`, `/api/family/open/describe` behind its session and serves `/api/family/uri-links.js`). Identifiers and a file's own reference stay plain text. An unknown or foreign project or file is declined on purpose by the related panel's route (no Retry).

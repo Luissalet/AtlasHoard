@@ -48,6 +48,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_memory_status": self.memory_status,
             "atlas_memory_publish": self.memory_publish,
             "atlas_study_card_create": self.study_card_create,
+            "atlas_study_source_add": self.study_source_add,
         }
         if tool not in handlers:
             return super().dispatch(tool, args, caller)
@@ -507,3 +508,20 @@ class CatalogueWorkspace(Workspace):
         ):
             return {"ok": True, "state": "unconfirmed", "source_ref": source_ref}
         return {"ok": True, "state": "created", "source_ref": source_ref, "result": result}
+
+    def study_source_add(self, args, caller):
+        subject = text(args.get("subject"), "subject", required=True)
+        with self._lock:
+            file, project = self._file(args.get("file_id"), app_id(caller))
+            source = self._file_view(file, project)
+        if not source["exists"]:
+            return {"ok": True, "state": "missing", "source_ref": source["uri"]}
+        response = family.call("hypatia", "source_add", {
+            "subject": subject, "path": source["path"], "wait_s": 0,
+        }, timeout=12)
+        result = response.get("result")
+        accepted = response.get("ok") and not (
+            isinstance(result, dict) and (result.get("ok") is False or result.get("isError"))
+        )
+        return {"ok": True, "state": "registered" if accepted else "unavailable",
+                "source_ref": source["uri"], "result": result}

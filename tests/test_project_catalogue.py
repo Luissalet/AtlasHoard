@@ -568,3 +568,33 @@ def test_upload_from_browser_registers_a_multichunk_file(catalogue, headless):
             "size": 1, "offset": 0, "data": base64.b64encode(b"a").decode("ascii")}
     first = mcp_call(base, token, "atlas_file_upload", args)
     assert mcp_call(base, token, "atlas_file_upload", args)["file"]["id"] == first["file"]["id"]
+
+
+def test_send_atlas_file_to_a_hypatia_notebook_in_place(catalogue, headless, monkeypatch):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "sketch.txt"
+    path.write_text("Invented study notes", encoding="utf-8")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/sketch.txt",
+    })["file"]
+    calls = []
+
+    def accept(app, tool, args, **opts):
+        calls.append((app, tool, args))
+        return {"ok": True, "result": {"indexed": False}}
+
+    monkeypatch.setattr(family, "call", accept)
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?file=" + file["id"])
+    page.get_by_text("Add notebook source", exact=True).click()
+    page.get_by_label("Notebook subject", exact=True).fill("Example study")
+    page.get_by_role("button", name="Send source to Hypatia").click()
+    page.get_by_text("Hypatia accepted the source.", exact=True).wait_for()
+
+    result = mcp_call(base, token, "atlas_study_source_add", {"file_id": file["id"], "subject": "Example study"})
+    assert result["state"] == "registered" and result["source_ref"] == file["uri"]
+    assert calls == [("hypatia", "source_add", {
+        "subject": "Example study", "path": str(path), "wait_s": 0,
+    })] * 2

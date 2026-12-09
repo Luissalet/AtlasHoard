@@ -71,6 +71,10 @@ El bloque `skills` de `faustus-plugin.json` solicita `shared-project-files`, `re
 
 `atlas_memory_status` consulta una referencia por su URI de Atlas. `atlas_memory_publish` publica el título, la dirección y el ámbito de un proyecto, de un archivo registrado con `file_id` o de un ancla con `anchor_id`. Si ya hay ficha, conserva la entrada existente. Si la escritura se queda en la cola del cliente, devuelve el estado `pending`.
 
+## Fuentes de estudio
+
+`atlas_study_source_add` registra un archivo como fuente de una asignatura de Hypatia. Envía la ruta original al cuaderno y solicita el alta sin esperar a la indexación. La ficha de Atlas conserva su URI.
+
 ## Tarjetas de estudio
 
 `atlas_study_card_create` toma una asignatura, una pregunta y una respuesta. Crea la tarjeta en Hypatia con la dirección de origen del proyecto, archivo o ancla indicados. Desde la interfaz se puede elegir el proyecto o un archivo registrado.

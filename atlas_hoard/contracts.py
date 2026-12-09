@@ -45,6 +45,8 @@ def catalogue():
          {**PROJECT, "file_id": field(), "anchor_id": field()}, ["project_id"], True),
         ("atlas_memory_publish", "Publish a project, file or anchor reference to central memory by its stable Atlas address. Shares the title and scope, and preserves any existing card.",
          {**PROJECT, "file_id": field(), "anchor_id": field()}, ["project_id"], False),
+        ("atlas_study_source_add", "Register an Atlas file as a notebook source for the named subject in Hypatia. Hypatia reads the existing file in place and handles indexing.",
+         {"file_id": field(), "subject": field()}, ["file_id", "subject"], False),
         ("atlas_study_card_create", "Create a study card in Hypatia, under the named subject. The card keeps a stable address back to its Atlas project, registered file or anchor.",
          {**PROJECT, "file_id": field(), "anchor_id": field(), "deck": field(), "front": field(), "back": field()},
          ["project_id", "deck", "front", "back"], False),

@@ -107,6 +107,8 @@ def catalogue():
          {**PROJECT, "relative_path": field(), "app": field(), "title": field(), **RECEIPT}, ["project_id", "relative_path"], False),
         ("atlas_file_lineage", "List the registered origins and produced outputs linked to an Atlas file, with operations, versions and recorded revisions.",
          {"file_id": field()}, ["file_id"], True),
+        ("atlas_file_revision_origin_publish", "Publish a working copy's dependency and exact source revision in central memory. Registers each file card if needed.",
+         {"file_id": field()}, ["file_id"], False),
         ("atlas_file_lineage_publish", "Publish a recorded output-to-source dependency in central memory. Registers each file card if needed.",
          {"result_id": field(), "source_id": field()}, ["result_id", "source_id"], False),
         ("atlas_file_dataset_create", "Create datasets in Nightingale from a registered tabular file. Save and return their family addresses on the source file and its project.",

@@ -1503,3 +1503,58 @@ def test_pdf_preview_opens_on_demand_from_search_and_the_file_card(catalogue, he
     page.locator("#file-details").get_by_text("PDF preview", exact=True).click()
     page.locator("#file-details").get_by_alt_text("First page of Synthetic PDF").wait_for()
     page.close()
+
+
+def test_publish_the_exact_working_copy_provenance(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_know
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory", "sphere": "work"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.txt"
+    path.write_bytes(b"synthetic baseline")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.txt",
+    })["file"]
+    created = store.dispatch("atlas_file_revision_copy", {"file_id": file["id"], "revision": file["revision"]})
+    copy = created["file"]
+    path.write_bytes(b"synthetic current source")
+    Path(copy["path"]).write_bytes(b"synthetic current copy")
+    for selected in (file, copy):
+        store.dispatch("atlas_file_resolve", {"file_id": selected["id"]})
+
+    cards, published = {}, []
+
+    def memory_get(uri, **opts):
+        return {"ok": True, "result": {"items": [cards[uri]] if uri in cards else []}}
+
+    def memory_remember(item, **opts):
+        cards[item["uri"]] = item
+        return {"ok": True}
+
+    def publish_relation(app, tool, arguments, **opts):
+        assert (app, tool) == ("mopple", "mopple_relate")
+        published.append(arguments)
+        return {"ok": True, "result": {"ok": True}}
+
+    monkeypatch.setattr(fam_know, "get", memory_get)
+    monkeypatch.setattr(fam_know, "remember", memory_remember)
+    monkeypatch.setattr(family, "call", publish_relation)
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?file=" + copy["id"])
+    page.get_by_text("Sources and derived files", exact=True).click()
+    page.get_by_role("button", name="Publish copy origin").click()
+    page.get_by_text("Dependency published in central memory.", exact=True).wait_for()
+
+    result = mcp_call(base, token, "atlas_file_revision_origin_publish", {"file_id": copy["id"]})
+    assert result["source_revision"] == file["revision"] and result["state"] == "linked"
+    assert result["source_view_url"] == created["source"]["view_url"]
+    assert published[0] == published[1]
+    assert set(cards) == {file["uri"], copy["uri"]}
+    relation = published[0]
+    assert (relation["from_uri"], relation["to_uri"], relation["rel"]) == (copy["uri"], file["uri"], "derived_from")
+    assert relation["source"]["origin"] == {
+        "uri": file["uri"], "revision": file["revision"], "view_url": created["source"]["view_url"],
+    }
+    assert relation["source"]["result"]["revision"] == file["revision"]
+    page.close()

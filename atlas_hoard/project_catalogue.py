@@ -80,6 +80,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
             "atlas_file_revision_copy": self.file_revision_copy,
             "atlas_file_lineage": self.file_lineage,
             "atlas_file_lineage_publish": self.file_lineage_publish,
+            "atlas_file_revision_origin_publish": self.file_revision_origin_publish,
             "atlas_catalogue_search": self.search_catalogue,
             "atlas_catalogue_pins": self.catalogue_pins,
             "atlas_catalogue_pin": self.catalogue_pin,
@@ -486,6 +487,27 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
                 raise StoreError("file is not an origin of this result", 404)
             output = self._reference_item({"project_id": project_id, "file_id": result["output_id"]}, caller)
             source = self._reference_item({"project_id": project_id, "file_id": source_id}, caller)
+        return self._publish_lineage_pair(output, source)
+
+    def file_revision_origin_publish(self, args, caller):
+        caller = app_id(caller)
+        with self._lock:
+            copy, project = self._file(args.get("file_id"), caller)
+            origin = self._working_copy_origin(copy["id"])
+            if origin is None:
+                raise StoreError("working copy origin not found", 404)
+            output = self._reference_item({"project_id": project["id"], "file_id": copy["id"]}, caller)
+            source = self._reference_item({"project_id": project["id"], "file_id": origin["id"]}, caller)
+        provenance = {
+            "operation": "atlas_file_revision_copy",
+            "origin": {"uri": origin["uri"], "revision": origin["revision"], "view_url": origin["view_url"]},
+            "result": {"uri": output["uri"], "revision": origin["revision"],
+                       "view_url": self._revision_view_url(copy["id"], origin["revision"])},
+        }
+        return {**self._publish_lineage_pair(output, source, provenance),
+                "source_revision": origin["revision"], "source_view_url": origin["view_url"]}
+
+    def _publish_lineage_pair(self, output, source, provenance=None):
         for item in (output, source):
             published = self._publish_memory_item(item)
             if published["state"] != "available":
@@ -494,6 +516,8 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
             "from_uri": output["uri"], "to_uri": source["uri"], "rel": "derived_from",
             "scope": output["scope"], "from_label": output["title"], "to_label": source["title"],
         }
+        if provenance is not None:
+            relation["source"] = provenance
         return {"ok": True, "state": self._publish_memory_relation(relation),
                 "from_uri": output["uri"], "to_uri": source["uri"]}
 

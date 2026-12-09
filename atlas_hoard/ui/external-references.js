@@ -505,12 +505,32 @@
         status.textContent = response.state === "available" ? "" :
           tr("Los bytes de esta revisión ya no están disponibles en Atlas.",
              "The bytes for this revision are no longer available in Atlas.");
+        if (response.kept) status.textContent = tr("Revisión conservada en Atlas.", "Revision kept in Atlas.");
         if (response.ref.revision) content.append(node("p", response.ref.revision, "path"));
         if (response.download_url) {
           const download = node("a", tr("Descargar esta revisión", "Download this revision"));
           download.href = response.download_url;
           download.download = "";
-          content.append(download);
+          const actions = node("div", undefined, "reference-actions");
+          actions.append(download);
+          if (!response.kept) {
+            const keep = node("button", tr("Conservar revisión", "Keep revision"), "quiet");
+            keep.type = "button";
+            keep.addEventListener("click", async () => {
+              keep.disabled = select.disabled = true;
+              status.textContent = tr("Conservando revisión…", "Keeping revision…");
+              try {
+                await call("file_revision_keep", {file_id:file.id, revision:response.ref.revision});
+                await read(select.value);
+              } catch {
+                status.textContent = tr("No se pudo conservar la revisión.", "Could not keep the revision.");
+              } finally {
+                keep.disabled = select.disabled = false;
+              }
+            });
+            actions.append(keep);
+          }
+          content.append(actions);
         }
         if (!response.derived.length) {
           content.append(node("p", tr("Ningún derivado registrado usa esta revisión.",

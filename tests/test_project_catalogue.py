@@ -1086,3 +1086,36 @@ def test_receive_a_design_table_with_its_design_and_exact_revision(catalogue, he
     assert design_link.is_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()
+
+
+def test_keep_a_revision_and_download_it_after_the_original_changes(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.txt"
+    path.write_bytes(b"synthetic first input")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.txt",
+    })["file"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?file=" + file["id"])
+    summary = page.get_by_text("Revisions and their outputs", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    panel.get_by_role("button", name="Keep revision").click()
+    panel.get_by_text("Revision kept in Atlas.", exact=True).wait_for()
+
+    path.write_bytes(b"synthetic replacement")
+    page.reload()
+    summary.click()
+    panel.get_by_label("Revision").select_option("1")
+    panel.get_by_text("Revision kept in Atlas.", exact=True).wait_for()
+    with page.expect_download() as downloaded:
+        panel.get_by_role("link", name="Download this revision").click()
+    assert downloaded.value.suggested_filename == path.name
+    assert downloaded.value.path().read_bytes() == b"synthetic first input"
+    result = mcp_call(base, token, "atlas_file_revision_keep", {"file_id": file["id"], "revision": file["revision"]})
+    assert result["kept"] and result["ref"]["revision"] == file["revision"]
+    assert path.read_bytes() == b"synthetic replacement"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()

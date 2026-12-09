@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 
 from .file_handoffs import FileHandoffs
 from .hoard_link import fam_know, fam_open, family
+from .revision_copies import RevisionCopies
 from .store import MAX_FILE_BYTES, StoreError, Workspace, app_id, canonical, search_text, text
 
 
@@ -31,7 +32,7 @@ def image_preview_type(path):
     return IMAGE_PREVIEWS.get(Path(path).suffix.lower())
 
 
-class CatalogueWorkspace(FileHandoffs, Workspace):
+class CatalogueWorkspace(FileHandoffs, RevisionCopies, Workspace):
     def __init__(self, data_dir, root):
         super().__init__(data_dir, root)
         with self.db:
@@ -68,6 +69,7 @@ class CatalogueWorkspace(FileHandoffs, Workspace):
             "atlas_file_table_preview": self.file_table_preview,
             "atlas_file_download": self.file_download,
             "atlas_file_revision": self.file_revision,
+            "atlas_file_revision_keep": self.file_revision_keep,
             "atlas_file_lineage": self.file_lineage,
             "atlas_file_lineage_publish": self.file_lineage_publish,
             "atlas_catalogue_search": self.search_catalogue,
@@ -241,12 +243,10 @@ class CatalogueWorkspace(FileHandoffs, Workspace):
         return file
 
     def registered_original(self, file_id, caller):
-        with self._lock:
-            file, project = self._file(file_id, app_id(caller))
-            source = self._file_view(file, project)
-        if not source["exists"]:
-            raise StoreError("file is missing from disk", 404)
-        return Path(source["path"])
+        return self._registered_source_path(file_id, app_id(caller))[0]
+
+    def download_source(self, file_id, caller, revision):
+        return self._registered_source_path(file_id, app_id(caller), revision)
 
     def file_download(self, args, caller):
         file_id = args.get("file_id")
@@ -275,9 +275,12 @@ class CatalogueWorkspace(FileHandoffs, Workspace):
                 selected = next((entry for entry in history
                                  if str(requested) == str(entry["seq"]) or requested == entry["revision"]), None)
             revision = selected["revision"] if selected else requested
-            available = bool(selected and source["exists"] and revision == source["revision"])
+            copy_path = self._revision_copy_path(row["id"], revision)
+            kept = bool(selected and copy_path is not None and copy_path.is_file())
+            available = kept or bool(selected and source["exists"] and revision == source["revision"])
             result = {
                 "ok": True, "state": "available" if available else "revision_unavailable",
+                "kept": kept, "size_bytes": selected["size"] if selected else None,
                 "ref": {"uri": source["uri"], "revision": revision}, "history": history,
                 "current": source["revision"] if source["exists"] else None,
                 "derived": [entry for entry in self.file_lineage(args, caller)["outputs"]

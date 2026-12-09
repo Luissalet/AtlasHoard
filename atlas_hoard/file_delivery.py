@@ -1,12 +1,12 @@
 """Stream registered originals through the existing Atlas HTTP server."""
 
 from contextlib import ExitStack
-import hashlib
 import os
 from tempfile import TemporaryFile
 from urllib.parse import parse_qs, quote, urlsplit
 
 from .project_catalogue import image_preview_type
+from .revision_copies import copy_verified
 from .server import make_server as make_base_server
 from .store import StoreError
 
@@ -31,7 +31,9 @@ def make_server(store, token, port=0):
 
             revision = parse_qs(address.query).get("revision", [None])[0] if action == "download" else None
             try:
-                original = store.registered_original(file_id, "hub" if identity == "agent" else identity)
+                original, filename, kept = store.download_source(
+                    file_id, "hub" if identity == "agent" else identity, revision,
+                )
             except StoreError as exc:
                 if revision and exc.status == 404:
                     return self.reply({"ok": False, "code": "revision_unavailable"}, 409)
@@ -53,18 +55,9 @@ def make_server(store, token, port=0):
             with source, ExitStack() as resources:
                 remaining = os.fstat(source.fileno()).st_size
                 stream = source
-                if revision:
+                if revision and not kept:
                     stream = resources.enter_context(TemporaryFile())
-                    hasher = hashlib.sha256()
-                    left = remaining
-                    while left:
-                        chunk = source.read(min(left, 64 * 1024))
-                        if not chunk:
-                            break
-                        hasher.update(chunk)
-                        stream.write(chunk)
-                        left -= len(chunk)
-                    if left or revision != "sha256:" + hasher.hexdigest():
+                    if not copy_verified(source, stream, revision, remaining):
                         return self.reply({"ok": False, "code": "revision_unavailable"}, 409)
                     stream.seek(0)
                 self.send_response(200)
@@ -73,8 +66,7 @@ def make_server(store, token, port=0):
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 if action == "download":
-                    filename = quote(original.name, safe="")
-                    self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{filename}")
+                    self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(filename, safe='')}")
                 self.end_headers()
                 try:
                     while remaining:

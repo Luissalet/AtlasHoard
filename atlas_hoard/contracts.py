@@ -103,6 +103,8 @@ def catalogue():
          {"file_id": field(), "uri": field()}, ["file_id", "uri"], False),
         ("atlas_file_download", "Get the local download route and filename for a registered original. When a revision is supplied, the route delivers the matching bytes or reports revision_unavailable.",
          {"file_id": field(), "revision": field()}, ["file_id"], False),
+        ("atlas_file_revision_keep", "Keep an observed revision in Atlas storage so it can still be downloaded after the original changes. Defaults to the current revision.",
+         {"file_id": field(), "revision": field()}, ["file_id"], False),
         ("atlas_file_revision", "Resolve an observed revision of a file and find the registered outputs that used it. Refreshes the current revision and reports whether the selected bytes are still available.",
          {"file_id": field(), "revision": field()}, ["file_id"], False),
         ("atlas_file_table_preview", "Read the header and up to twelve rows of a registered CSV or TSV. Reports missing, unsupported or unavailable input and indicates when the preview is partial.",

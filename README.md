@@ -42,7 +42,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Download original** saves the registered file to your device from the search result or the file card.
 - **Image preview** displays a browser-supported image from its search result or file card. The image loads when the preview opens.
 - **Deliveries from other apps** shows the source and confirmed fingerprint of each received file. A family app can confirm an already uploaded file and recover the same receipt. Design table receipts also show the exact design revision, its link and the column names.
-- **Revisions and their outputs** shows the observed file fingerprints, the results built from the selected revision, and a download when its bytes are still available.
+- **Revisions and their outputs** shows the observed file fingerprints, the results built from the selected revision, and a download when its bytes are still available. **Keep revision** saves those bytes in Atlas storage so the exact download survives edits to the original.
 - **Table preview** displays the header and first rows of a CSV or TSV from its search result or file card.
 - **Text preview** shows the beginning of a registered UTF-8 or UTF-16 file from a search result or its file card.
 - **Relink moved file** opens from a missing file card. It updates the location of a renamed or moved file inside the project while keeping its URI, anchors and revision history.

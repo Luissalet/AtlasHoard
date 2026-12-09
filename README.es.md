@@ -42,7 +42,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - **Descargar original** guarda el archivo registrado en el dispositivo desde el resultado de búsqueda o la ficha.
 - **Vista previa de imagen** muestra las imágenes compatibles con el navegador en el resultado de búsqueda y en la ficha. La imagen se carga al desplegar la vista.
 - **Entregas de otras aplicaciones** muestra el origen y la huella confirmada de cada archivo recibido. Una aplicación de la familia puede confirmar un archivo ya subido y recuperar el mismo recibo. Los recibos de tablas de diseño muestran también la revisión del diseño, su enlace y los nombres de las columnas.
-- **Revisiones y sus derivados** muestra las huellas observadas, abre los resultados hechos con la revisión seleccionada y ofrece descargarla cuando sus bytes siguen disponibles.
+- **Revisiones y sus derivados** muestra las huellas observadas, abre los resultados hechos con la revisión seleccionada y ofrece descargarla cuando sus bytes siguen disponibles. **Conservar revisión** guarda esos bytes en Atlas para poder descargarlos después de editar el original.
 - **Vista previa de tabla** muestra el encabezado y las primeras filas de un CSV o TSV desde el resultado de búsqueda o la ficha.
 - **Vista previa de texto** muestra el comienzo de un archivo registrado en UTF-8 o UTF-16 desde su ficha o desde un resultado de búsqueda.
 - **Recuperar archivo movido** aparece en la ficha de un archivo ausente. Actualiza su ubicación dentro del proyecto y conserva su dirección, anclas e historial de revisiones.

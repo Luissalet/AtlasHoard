@@ -33,6 +33,8 @@ transformaciones y no modifica los originales.
 
 `atlas_file_revision` refresca la huella actual, resuelve una revisión por número o huella y muestra qué archivos derivados la usaron. Si se sustituyeron sus bytes, devuelve `revision_unavailable` y conserva los enlaces de procedencia. `view_url` abre la ficha con esa revisión seleccionada, aunque sus bytes ya no estén disponibles.
 
+Los resultados del catálogo y la ficha incluyen `pdf_preview_url` para abrir el PDF original completo y `pdf_page_url` para ver la primera página en PNG. La imagen se genera con PyMuPDF cuando está disponible.
+
 `atlas_file_revision_copy` crea un archivo registrado en la carpeta compartida con los bytes exactos de una revisión disponible. Devuelve la copia y el enlace a su revisión de origen. `atlas_file_revision` lista las copias registradas y `atlas_file_lineage` muestra el origen de la copia.
 
 `atlas_file_revision_compare` admite `before` y `after` por número o huella. Compara los primeros 32 KiB de texto y devuelve las líneas con sus diferencias. Indica si la vista es parcial o qué lado ya no está disponible.

@@ -251,8 +251,12 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
         if file["exists"]:
             if image_preview_type(file["path"]):
                 file["image_preview_url"] = f"/api/files/{file['id']}/image"
-            if Path(file["path"]).suffix.lower() in (".csv", ".tsv"):
+            suffix = Path(file["path"]).suffix.lower()
+            if suffix in (".csv", ".tsv"):
                 file["table_preview"] = True
+            if suffix == ".pdf":
+                file["pdf_preview_url"] = f"/api/files/{file['id']}/pdf"
+                file["pdf_page_url"] = f"/api/files/{file['id']}/pdf-page"
         return file
 
     def registered_original(self, file_id, caller):
@@ -556,6 +560,8 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
                                 "exists": file["exists"], "project_id": project["id"],
                                 "project": project["name"], "sphere": project["sphere"],
                                 "image_preview_url": file.get("image_preview_url"),
+                                "pdf_preview_url": file.get("pdf_preview_url"),
+                                "pdf_page_url": file.get("pdf_page_url"),
                                 "table_preview": file.get("table_preview", False),
                             })
                     total += 1

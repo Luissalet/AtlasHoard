@@ -47,6 +47,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - **Revisiones y sus derivados** muestra las huellas observadas, abre los resultados hechos con la revisión seleccionada y ofrece descargarla cuando sus bytes siguen disponibles. **Conservar revisión** guarda esos bytes en Atlas para poder descargarlos después de editar el original. **Copiar enlace de revisión** lleva directamente a esa huella y a sus derivados.
 - **Crear y abrir copia de trabajo** registra un archivo compartido con los bytes de la revisión elegida. La revisión de origen y el archivo nuevo conservan enlaces entre sí.
 - **Comparar revisiones** muestra las líneas añadidas y retiradas entre dos revisiones de texto. Informa cuando la comparación es parcial o faltan bytes.
+- **Vista previa de PDF** muestra la primera página desde el resultado de búsqueda o la ficha cuando está disponible PyMuPDF. También permite abrir el PDF original completo en otra pestaña.
 - **Vista previa de tabla** muestra el encabezado y las primeras filas de un CSV o TSV desde el resultado de búsqueda o la ficha.
 - **Vista previa de texto** muestra el comienzo de un archivo registrado en UTF-8 o UTF-16 desde su ficha o desde un resultado de búsqueda.
 - **Recuperar archivo movido** aparece en la ficha de un archivo ausente. Actualiza su ubicación dentro del proyecto y conserva su dirección, anclas e historial de revisiones.

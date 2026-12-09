@@ -327,6 +327,42 @@
     return details;
   }
 
+  function pdfPreview(file) {
+    const details = node("details");
+    details.lang = tr("es", "en");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const open = node("a", tr("Abrir PDF en otra pestaña", "Open PDF in a new tab"));
+    open.href = file.pdf_preview_url;
+    open.target = "_blank";
+    open.rel = "noopener";
+    const actions = node("div", undefined, "reference-actions");
+    actions.append(open);
+    details.append(node("summary", tr("Vista previa de PDF", "PDF preview")), actions, status);
+    let page;
+    details.addEventListener("toggle", () => {
+      if (!details.open || page) return;
+      page = node("img");
+      page.alt = tr(`Primera página de ${file.title}`, `First page of ${file.title}`);
+      page.style.maxWidth = "100%";
+      page.hidden = true;
+      status.textContent = tr("Cargando primera página…", "Loading first page…");
+      page.addEventListener("load", () => {
+        page.hidden = false;
+        status.textContent = "";
+      }, {once:true});
+      page.addEventListener("error", () => {
+        status.textContent = tr("La primera página no está disponible. Puedes abrir el PDF original.",
+                                "The first page is unavailable. You can open the original PDF.");
+        page.remove();
+        page = null;
+      }, {once:true});
+      page.src = file.pdf_page_url;
+      details.append(page);
+    });
+    return details;
+  }
+
   function filePreview(file, call) {
     if (file.image_preview_url) return imagePreview(file);
     const fileId = file.id;
@@ -367,9 +403,11 @@
         if (requestId === loadId) status.textContent = tr("No se pudo leer el archivo.", "The file could not be read.");
       }
     });
-    if (!file.table_preview) return details;
+    if (!file.table_preview && !file.pdf_preview_url) return details;
     const previews = node("div");
-    previews.append(tablePreview(file, call), details);
+    if (file.table_preview) previews.append(tablePreview(file, call));
+    if (file.pdf_preview_url) previews.append(pdfPreview(file));
+    previews.append(details);
     return previews;
   }
 

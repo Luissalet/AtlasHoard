@@ -1459,3 +1459,47 @@ def test_project_handoffs_open_file_revisions_and_resume_pending_sends(catalogue
     assert calls == ["dataset_from_revision", "family_delivery_get"]
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()
+
+
+def test_pdf_preview_opens_on_demand_from_search_and_the_file_card(catalogue, headless):
+    canvas = pytest.importorskip("reportlab.pdfgen.canvas")
+    pytest.importorskip("pymupdf")
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.pdf"
+    sample = canvas.Canvas(str(path))
+    sample.drawString(40, 750, "Synthetic preview")
+    sample.save()
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.pdf", "title": "Synthetic PDF",
+    })["file"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base)
+    page.get_by_text("Find files across projects", exact=True).click()
+    page.get_by_label("Title or path").fill(file["title"])
+    page.get_by_role("button", name="Search files", exact=True).click()
+    summary = page.get_by_text("PDF preview", exact=True)
+    summary.wait_for()
+    panel = summary.locator("..")
+    assert not panel.locator("img").count()
+    metadata = mcp_call(base, token, "atlas_catalogue_search", {"query": file["title"]})
+    pdf_url = metadata["files"][0]["pdf_preview_url"]
+    page_url = metadata["files"][0]["pdf_page_url"]
+    with page.expect_response(base + page_url) as viewed:
+        summary.click()
+    assert viewed.value.headers["content-type"] == "image/png"
+    picture = panel.get_by_alt_text("First page of Synthetic PDF")
+    picture.wait_for()
+    assert picture.evaluate("(image) => image.naturalWidth > 0")
+    popout = panel.get_by_role("link", name="Open PDF in a new tab")
+    assert popout.get_attribute("href") == pdf_url and popout.get_attribute("target") == "_blank"
+    original = page.request.get(base + pdf_url)
+    assert original.headers["content-type"] == "application/pdf" and original.body() == path.read_bytes()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    page.set_viewport_size({"width": 1360, "height": 900})
+    page.goto(base + "/?file=" + file["id"])
+    page.locator("#file-details").get_by_text("PDF preview", exact=True).click()
+    page.locator("#file-details").get_by_alt_text("First page of Synthetic PDF").wait_for()
+    page.close()

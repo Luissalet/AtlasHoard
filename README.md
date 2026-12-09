@@ -37,7 +37,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Upload files to Shared** adds one or more files from the browser and registers each finished upload. If the name is already in use, Atlas selects an available name.
 - **Registrar archivo** takes a relative path such as `shared/cover.png` and an optional descriptive title. Registering an existing path keeps its ID and refreshes the revision. Files get an ID, a `hoard://atlas/file/<id>` URI, a SHA-256 revision and a size.
 - **Ver detalles** shows the registered ID, URI, path, application, revision and size; **Copiar referencia** copies the URI; **Actualizar metadatos** reads the original and refreshes the recorded metadata (a missing file keeps its last recorded revision, labelled). Hash inspection is limited to 512 MiB per file; larger files can still live in the project folders.
-- **Sources and derived files** in the file card opens the registered inputs and outputs, with the operation and version of each result.
+- **Sources and derived files** in the file card opens the registered inputs and outputs, with the operation and version of each result. **Publish dependency** links an output to its source in central memory.
 - **Text preview** shows the beginning of a registered UTF-8 or UTF-16 file from a search result or its file card.
 - **Relink moved file** opens from a missing file card. It updates the location of a renamed or moved file inside the project while keeping its URI, anchors and revision history.
 - **Register files from a folder** finds unregistered files in a shared or native folder. Select several to register in one operation. Each file keeps its own result, so files that still need attention remain selected.

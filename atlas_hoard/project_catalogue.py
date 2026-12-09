@@ -36,6 +36,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_file_relink": self.relink_file,
             "atlas_file_preview": self.file_preview,
             "atlas_file_lineage": self.file_lineage,
+            "atlas_file_lineage_publish": self.file_lineage_publish,
             "atlas_catalogue_search": self.search_catalogue,
             "atlas_catalogue_pins": self.catalogue_pins,
             "atlas_catalogue_pin": self.catalogue_pin,
@@ -251,6 +252,31 @@ class CatalogueWorkspace(Workspace):
                     })
             return {"ok": True, "file_id": selected["id"], "origins": origins, "outputs": outputs}
 
+    def file_lineage_publish(self, args, caller):
+        caller = app_id(caller)
+        with self._lock:
+            result = self.db.execute("SELECT * FROM results WHERE id=?", (args.get("result_id"),)).fetchone()
+            if result is None:
+                raise StoreError("result not found", 404)
+            project_id = result["project_id"]
+            self._project(project_id, caller)
+            source_id = args.get("source_id")
+            sources = json.loads(result["sources"])
+            if not any(source["id"] == source_id for source in sources):
+                raise StoreError("file is not an origin of this result", 404)
+            output = self._reference_item({"project_id": project_id, "file_id": result["output_id"]}, caller)
+            source = self._reference_item({"project_id": project_id, "file_id": source_id}, caller)
+        for item in (output, source):
+            published = self._publish_memory_item(item)
+            if published["state"] != "available":
+                return published
+        relation = {
+            "from_uri": output["uri"], "to_uri": source["uri"], "rel": "derived_from",
+            "scope": output["scope"], "from_label": output["title"], "to_label": source["title"],
+        }
+        return {"ok": True, "state": self._publish_memory_relation(relation),
+                "from_uri": output["uri"], "to_uri": source["uri"]}
+
     def relink_file(self, args, caller):
         caller = app_id(caller)
 
@@ -462,14 +488,17 @@ class CatalogueWorkspace(Workspace):
             "rel": "references", "scope": origin["scope"],
             "from_label": origin["title"], "to_label": label,
         }
-        relation["idempotency_key"] = hashlib.sha256(canonical(relation).encode()).hexdigest()
-        response = family.call("mopple", "mopple_relate", relation, timeout=6)
+        return {"ok": True, "state": self._publish_memory_relation(relation),
+                "from_uri": origin["uri"], "to_uri": target["uri"], "locator": target["locator"]}
+
+    def _publish_memory_relation(self, relation):
+        key = hashlib.sha256(canonical(relation).encode()).hexdigest()
+        response = family.call("mopple", "mopple_relate", {**relation, "idempotency_key": key}, timeout=6)
         result = response.get("result")
         accepted = response.get("ok") and not (
             isinstance(result, dict) and (result.get("ok") is False or result.get("isError"))
         )
-        return {"ok": True, "state": "linked" if accepted else "unavailable",
-                "from_uri": origin["uri"], "to_uri": target["uri"], "locator": target["locator"]}
+        return "linked" if accepted else "unavailable"
 
     def family_reference_remove(self, args, caller):
         address = fam_open.parse(args.get("uri"))

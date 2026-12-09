@@ -17,6 +17,8 @@ transformaciones y no modifica los originales.
 
 `atlas_file_lineage` devuelve los orígenes y las salidas registradas de un archivo. Cada vínculo incluye el resultado, la operación, la versión y las dos revisiones guardadas. En la ficha se puede abrir directamente cada archivo relacionado.
 
+`atlas_file_lineage_publish` recibe un resultado y uno de sus archivos de origen. Publica las fichas de archivo que falten y envía la relación `derived_from` desde la salida hasta el origen.
+
 ## Vista previa de texto
 
 `atlas_file_preview` devuelve el comienzo de un archivo registrado en UTF-8 o UTF-16 y señala si el fragmento está truncado. Informa cuando falta el archivo, no se puede leer o su formato no tiene vista previa. La consulta conserva la revisión registrada.

@@ -660,3 +660,52 @@ def test_file_lineage_opens_sources_and_derived_outputs(catalogue, headless):
     edge, = lineage["origins"]
     assert edge["result_id"] == result["id"]
     assert edge["source_revision"] == source["revision"] and edge["output_revision"] == output["revision"]
+
+
+def test_publish_file_dependency_to_central_memory(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_know
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory", "sphere": "work"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    for name in ("source.txt", "render.txt"):
+        (folder / name).write_text("Example input or result", encoding="utf-8")
+    source = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/source.txt"})["file"]
+    output = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/render.txt"})["file"]
+    result = store.dispatch("atlas_derived_publish", {
+        **args, "source_ids": [source["id"]], "source_revisions": {source["id"]: source["revision"]},
+        "output_id": output["id"], "recipe": {"operation": "example", "version": "1"},
+    })
+    cards, published = {}, []
+
+    def memory_get(uri, **opts):
+        return {"ok": True, "result": {"items": [cards[uri]] if uri in cards else []}}
+
+    def memory_remember(item, **opts):
+        cards[item["uri"]] = item
+        return {"ok": True}
+
+    def publish_relation(app, tool, arguments, **opts):
+        assert (app, tool) == ("mopple", "mopple_relate")
+        published.append(arguments)
+        return {"ok": True, "result": {"ok": True}}
+
+    monkeypatch.setattr(fam_know, "get", memory_get)
+    monkeypatch.setattr(fam_know, "remember", memory_remember)
+    monkeypatch.setattr(family, "call", publish_relation)
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?file=" + output["id"])
+    page.get_by_text("Sources and derived files", exact=True).click()
+    page.get_by_role("button", name="Publish dependency", exact=True).click()
+    page.get_by_text("Dependency published in central memory.", exact=True).wait_for()
+
+    reply = mcp_call(base, token, "atlas_file_lineage_publish", {
+        "result_id": result["id"], "source_id": source["id"],
+    })
+    assert reply == {"ok": True, "state": "linked", "from_uri": output["uri"], "to_uri": source["uri"]}
+    assert set(cards) == {output["uri"], source["uri"]}
+    assert published[0] == published[1]
+    assert published[0]["rel"] == "derived_from"
+    assert published[0]["scope"] == {"sphere": "work", "project": project["id"]}

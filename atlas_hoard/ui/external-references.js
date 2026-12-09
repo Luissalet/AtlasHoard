@@ -326,6 +326,26 @@
         link.href = "/?file=" + encodeURIComponent(neighbor.id);
         row.append(link, node("p", entry.operation + " · v" + entry.version, "muted"));
         if (!neighbor.exists) row.append(node("p", tr("No encontrado en disco", "Missing from disk"), "muted"));
+        const publish = node("button", tr("Publicar dependencia", "Publish dependency"), "quiet");
+        publish.type = "button";
+        publish.addEventListener("click", async () => {
+          publish.disabled = true;
+          status.textContent = tr("Publicando dependencia…", "Publishing dependency…");
+          try {
+            const result = await call("file_lineage_publish", {result_id:entry.result_id, source_id:entry.source.id});
+            const messages = {
+              linked:tr("Dependencia publicada en la memoria central.", "Dependency published in central memory."),
+              pending:tr("Hay una referencia pendiente. Puedes reintentar.", "A reference is pending. You can retry."),
+              unavailable:tr("La memoria central no ha confirmado la dependencia.", "Central memory did not confirm the dependency."),
+            };
+            status.textContent = messages[result.state] || messages.unavailable;
+          } catch (error) {
+            status.textContent = error.message;
+          } finally {
+            publish.disabled = false;
+          }
+        });
+        row.append(publish);
         list.append(row);
       }
       content.append(node("h3", title), list);

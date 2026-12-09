@@ -9,6 +9,10 @@ transformaciones y no modifica los originales.
 
 `atlas_files_discover` devuelve las rutas relativas sin registrar de la carpeta compartida o nativa elegida. `atlas_files_register_batch` recibe esas rutas y devuelve los archivos registrados y los errores por archivo. Repetir una ruta conserva el identificador original. Las dos herramientas están disponibles por API y MCP.
 
+## Subida desde el navegador
+
+`atlas_file_upload` añade un archivo a Compartidos. Envía los fragmentos en base64 con el mismo `upload_id`, nombre y tamaño total, e indica el desplazamiento en bytes de cada fragmento. Los fragmentos ya recibidos se pueden repetir. El último devuelve la ficha registrada. Si el nombre está en uso, Atlas elige uno disponible.
+
 ## Vista previa de texto
 
 `atlas_file_preview` devuelve el comienzo de un archivo registrado en UTF-8 o UTF-16 y señala si el fragmento está truncado. Informa cuando falta el archivo, no se puede leer o su formato no tiene vista previa. La consulta conserva la revisión registrada.

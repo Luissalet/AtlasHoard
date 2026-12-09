@@ -34,6 +34,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Project shortcuts** in the Files view jump to batch registration, family search, central memory, external sources and study cards.
 
 **Files**
+- **Upload files to Shared** adds one or more files from the browser and registers each finished upload. If the name is already in use, Atlas selects an available name.
 - **Registrar archivo** takes a relative path such as `shared/cover.png` and an optional descriptive title. Registering an existing path keeps its ID and refreshes the revision. Files get an ID, a `hoard://atlas/file/<id>` URI, a SHA-256 revision and a size.
 - **Ver detalles** shows the registered ID, URI, path, application, revision and size; **Copiar referencia** copies the URI; **Actualizar metadatos** reads the original and refreshes the recorded metadata (a missing file keeps its last recorded revision, labelled). Hash inspection is limited to 512 MiB per file; larger files can still live in the project folders.
 - **Text preview** shows the beginning of a registered UTF-8 or UTF-16 file from a search result or its file card.
@@ -83,7 +84,7 @@ The family connection reads `HOARD_HUB_URL`. Its events use the Atlas token file
 
 Tools, by group:
 - Projects: `atlas_projects` (optional `query`, `state`, `sphere`), `atlas_project`, `atlas_project_create`, `atlas_project_update` (merges only the fields it receives), `atlas_location`, `atlas_context`.
-- Files: `atlas_file_register`, `atlas_file_preview`, `atlas_file_relink`, `atlas_file_resolve`, `atlas_files_search`, `atlas_catalogue_search`, `atlas_files_discover`, `atlas_files_register_batch`, `atlas_file_link_source`, `atlas_file_import`.
+- Files: `atlas_file_register`, `atlas_file_upload`, `atlas_file_preview`, `atlas_file_relink`, `atlas_file_resolve`, `atlas_files_search`, `atlas_catalogue_search`, `atlas_files_discover`, `atlas_files_register_batch`, `atlas_file_link_source`, `atlas_file_import`.
 - Derived results: `atlas_derived_lookup`, `atlas_derived_publish`, `atlas_derived_results`.
 - Anchors: `atlas_anchor_create`, `atlas_anchor_get`, `atlas_anchor_list`, `atlas_anchor_resolve`, `atlas_anchor_comment`.
 

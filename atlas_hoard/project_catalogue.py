@@ -1,13 +1,14 @@
 """Catalogue operations over existing project folders and registered files."""
 
 from pathlib import Path
+import base64
 import codecs
 import hashlib
 import json
 import os
 
 from .hoard_link import fam_know, fam_open, family
-from .store import StoreError, Workspace, app_id, canonical, search_text, text
+from .store import MAX_FILE_BYTES, StoreError, Workspace, app_id, canonical, search_text, text
 
 
 class CatalogueWorkspace(Workspace):
@@ -22,10 +23,15 @@ class CatalogueWorkspace(Workspace):
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 query TEXT NOT NULL, sphere TEXT NOT NULL, availability TEXT NOT NULL,
                 UNIQUE (query, sphere, availability))""")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS file_uploads (
+                id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+                name TEXT NOT NULL, relative_path TEXT NOT NULL, size INTEGER NOT NULL,
+                file_id TEXT REFERENCES files(id))""")
 
     def dispatch(self, tool, args=None, caller="hub"):
         handlers = {
             "atlas_files_discover": self.discover_files,
+            "atlas_file_upload": self.file_upload,
             "atlas_files_register_batch": self.register_files,
             "atlas_file_relink": self.relink_file,
             "atlas_file_preview": self.file_preview,
@@ -48,6 +54,96 @@ class CatalogueWorkspace(Workspace):
         if args is not None and not isinstance(args, dict):
             raise StoreError("arguments must be an object")
         return handlers[tool](args or {}, caller)
+
+    def file_upload(self, args, caller):
+        upload_id = text(args.get("upload_id"), "upload_id", 128, required=True)
+        name = text(args.get("name"), "name", required=True)
+        if name != Path(name).name or any(char in name for char in "/\\:"):
+            raise StoreError("give a filename, not a path")
+        size, offset = args.get("size"), args.get("offset")
+        if type(size) is not int or size < 0 or type(offset) is not int or offset < 0:
+            raise StoreError("size and offset must be nonnegative integers")
+        if size > MAX_FILE_BYTES:
+            raise StoreError("file exceeds the existing inspection size limit", 413)
+        try:
+            chunk = base64.b64decode(args.get("data", ""), validate=True)
+        except (ValueError, TypeError):
+            raise StoreError("data must be base64") from None
+        if offset + len(chunk) > size:
+            raise StoreError("chunk extends beyond the declared file size")
+
+        with self._lock:
+            project = self._project(args.get("project_id"), app_id(caller))
+            row = self.db.execute("SELECT * FROM file_uploads WHERE id=?", (upload_id,)).fetchone()
+            if row:
+                if (row["project_id"], row["name"], row["size"]) != (project["id"], name, size):
+                    raise StoreError("upload id belongs to a different file", 409)
+                if row["file_id"]:
+                    file, _ = self._file(row["file_id"], caller, project["id"])
+                    return {"ok": True, "written": size, "file": self._file_view(file, project)}
+                relative = row["relative_path"]
+            else:
+                if offset:
+                    raise StoreError("start the upload at offset zero", 409)
+                relative = self._reserve_upload_path(project, name)
+                with self.db:
+                    self.db.execute(
+                        "INSERT INTO file_uploads (id, project_id, name, relative_path, size) VALUES (?, ?, ?, ?, ?)",
+                        (upload_id, project["id"], name, relative, size),
+                    )
+
+            stage_dir = self._folder(project) / ".atlas-uploads"
+            stage_dir.mkdir(exist_ok=True)
+            staged = stage_dir / hashlib.sha256(upload_id.encode()).hexdigest()
+            with staged.open("a+b") as stream:
+                written = stream.seek(0, os.SEEK_END)
+                if offset > written:
+                    raise StoreError(f"next upload offset is {written}", 409)
+                stream.seek(offset)
+                previous = stream.read(len(chunk))
+                if not chunk.startswith(previous):
+                    raise StoreError("chunk differs from the bytes already uploaded", 409)
+                stream.seek(0, os.SEEK_END)
+                written += stream.write(chunk[len(previous):])
+            if written < size:
+                return {"ok": True, "written": written}
+            file = self._finish_upload(project, relative, upload_id, staged)
+            return {"ok": True, "written": written, "file": file}
+
+    def _reserve_upload_path(self, project, name):
+        unavailable = {os.path.normcase(row[0]) for row in self.db.execute(
+            """SELECT relative_path FROM files WHERE project_id=? AND external_path IS NULL
+               UNION SELECT relative_path FROM file_uploads WHERE project_id=? AND file_id IS NULL""",
+            (project["id"], project["id"]),
+        )}
+        stem, suffix = Path(name).stem, Path(name).suffix
+        number = 1
+        while True:
+            relative = "shared/" + (name if number == 1 else f"{stem} ({number}){suffix}")
+            target = self._folder(project) / relative
+            if os.path.normcase(relative) not in unavailable and not target.exists():
+                return relative
+            number += 1
+
+    def _finish_upload(self, project, relative, upload_id, staged):
+        target = self._path(project, relative, must_exist=False)
+        created = False
+        try:
+            try:
+                os.link(staged, target)
+                created = True
+            except FileExistsError:
+                if not target.samefile(staged):
+                    raise StoreError("the destination was occupied during upload", 409) from None
+            with self.db:
+                file = self._register(project, relative, project["owner"], target.name)
+                self.db.execute("UPDATE file_uploads SET file_id=? WHERE id=?", (file["id"], upload_id))
+        except Exception:
+            if created and target.is_file() and target.samefile(staged):
+                target.unlink()
+            raise
+        staged.unlink(missing_ok=True)
+        return file
 
     def discover_files(self, args, caller):
         location = super().dispatch("atlas_location", args, caller)

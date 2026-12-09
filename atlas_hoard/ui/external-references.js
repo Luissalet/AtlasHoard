@@ -138,6 +138,99 @@
     return section;
   }
 
+  const uploads = new Map();
+
+  function fileUpload(project, call, refresh) {
+    const state = uploads.get(project.id) || {open:false, busy:false, pending:new Map(), results:[], progress:""};
+    uploads.set(project.id, state);
+    const panel = node("details", undefined, "external-references");
+    panel.lang = tr("es", "en");
+    panel.open = state.open;
+    panel.append(node("summary", tr("Subir archivos a Compartidos", "Upload files to Shared")));
+    const form = node("form", undefined, "project-filter");
+    const label = node("label", tr("Archivos para subir", "Files to upload"), "wide");
+    const input = node("input");
+    input.type = "file";
+    input.multiple = true;
+    label.append(input);
+    const submit = node("button", tr("Subir y registrar", "Upload and register"), "wide");
+    submit.type = "submit";
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const results = node("ul", undefined, "reference-list");
+    form.append(label, submit);
+    panel.append(form, status, results);
+    panel.addEventListener("toggle", () => { state.open = panel.open; });
+
+    function show() {
+      input.disabled = submit.disabled = state.busy;
+      status.textContent = state.progress;
+      results.replaceChildren();
+      for (const result of state.results) {
+        const row = node("li");
+        if (result.file) {
+          const link = node("a", result.file.title);
+          link.href = "/?file=" + encodeURIComponent(result.file.id);
+          row.append(link);
+        } else {
+          row.textContent = result.name + " · " + result.error;
+        }
+        results.append(row);
+      }
+    }
+
+    async function upload(file) {
+      const key = JSON.stringify([file.name, file.size, file.lastModified]);
+      const ticket = state.pending.get(key) || {id:crypto.randomUUID(), offset:0};
+      state.pending.set(key, ticket);
+      const chunkSize = 144 * 1024;
+      for (;;) {
+        const bytes = new Uint8Array(await file.slice(ticket.offset, ticket.offset + chunkSize).arrayBuffer());
+        let binary = "";
+        for (let index = 0; index < bytes.length; index += 16384) {
+          binary += String.fromCharCode(...bytes.subarray(index, index + 16384));
+        }
+        const result = await call("file_upload", {
+          project_id:project.id, upload_id:ticket.id, name:file.name,
+          size:file.size, offset:ticket.offset, data:btoa(binary),
+        });
+        if (result.file) {
+          state.pending.delete(key);
+          return result.file;
+        }
+        ticket.offset = result.written;
+        const percent = Math.floor(ticket.offset * 100 / file.size);
+        state.progress = tr("Subiendo ", "Uploading ") + file.name + " · " + percent + " %";
+        show();
+      }
+    }
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const files = [...input.files];
+      if (!files.length) return;
+      state.busy = true;
+      state.results = [];
+      for (const file of files) {
+        state.progress = tr("Subiendo ", "Uploading ") + file.name;
+        show();
+        try {
+          state.results.push({file:await upload(file)});
+        } catch (error) {
+          state.results.push({name:file.name, error:error.message});
+        }
+      }
+      const total = state.results.filter(result => result.file).length;
+      state.busy = false;
+      state.progress = tr(`Archivos registrados: ${total}.`, `Files registered: ${total}.`);
+      input.value = "";
+      show();
+      if (total && panel.isConnected) await refresh();
+    });
+    show();
+    return panel;
+  }
+
   function filePreview(fileId, call) {
     const details = node("details");
     details.lang = tr("es", "en");
@@ -421,12 +514,14 @@
       });
       buttons.append(copyButton,check);item.append(buttons,feedback);list.append(item);
     }
+    const upload = fileUpload(project, call, refresh);
     const discovery = fileDiscovery(project, call, refresh);
     const links = familyReferences(project, call);
     const memory = centralMemory(view, call);
     const cards = studyCard(view, call);
-    panel.append(list, discovery, links, memory, cards);
+    panel.append(list, upload, discovery, links, memory, cards);
     attachProjectShortcuts([
+      [tr("Subir archivos", "Upload files"), upload, 'input[type="file"]'],
       [tr("Registro en lote", "Batch registration"), discovery, "select"],
       [tr("Buscar en la familia", "Search across the family"), links, 'input[type="search"]'],
       [tr("Abrir memoria central", "Open central memory"), memory, "select"],

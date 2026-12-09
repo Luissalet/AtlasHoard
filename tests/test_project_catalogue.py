@@ -534,3 +534,37 @@ def test_pinned_catalogue_search_reopens_its_filters(catalogue, headless):
     page.get_by_role("button", name="Unpin search").click()
     page.get_by_text("No pinned searches yet.", exact=True).wait_for()
     assert mcp_call(base, token, "atlas_catalogue_pins", {})["pins"] == []
+
+
+def test_upload_from_browser_registers_a_multichunk_file(catalogue, headless):
+    import base64
+    import hashlib
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    folder = Path(project["shared_path"])
+    original = folder / "sketch.txt"
+    original.write_text("Existing example", encoding="utf-8")
+    payload = b"An invented example line\n" * 14000
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_role("button", name="Upload files", exact=True).click()
+    page.get_by_label("Files to upload").set_input_files({
+        "name": "sketch.txt", "mimeType": "text/plain", "buffer": payload,
+    })
+    page.get_by_role("button", name="Upload and register").click()
+    page.get_by_text("Files registered: 1.", exact=True).wait_for()
+    page.get_by_role("link", name="sketch (2).txt", exact=True).click()
+    page.locator("#file-details").get_by_role("heading", name="sketch (2).txt").wait_for()
+    result = mcp_call(base, token, "atlas_files_search", {"project_id": project["id"]})
+    file, = result["files"]
+    assert file["relative_path"] == "shared/sketch (2).txt"
+    assert file["revision"] == "sha256:" + hashlib.sha256(payload).hexdigest()
+    assert original.read_text(encoding="utf-8") == "Existing example"
+
+    args = {"project_id": project["id"], "name": "sample.txt", "upload_id": "invented-upload",
+            "size": 1, "offset": 0, "data": base64.b64encode(b"a").decode("ascii")}
+    first = mcp_call(base, token, "atlas_file_upload", args)
+    assert mcp_call(base, token, "atlas_file_upload", args)["file"]["id"] == first["file"]["id"]

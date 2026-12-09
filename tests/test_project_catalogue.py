@@ -376,3 +376,28 @@ def test_project_attention_links_missing_files_and_affected_results(catalogue, h
     assert result["output"]["id"] == output["id"]
     panel.get_by_role("link", name="render.txt").click()
     page.locator("#file-details").get_by_role("heading", name="render.txt").wait_for()
+
+
+def test_save_related_suggestion_with_its_locator(catalogue, headless, monkeypatch):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    first = {"uri": "hoard://example/note/design", "title": "Synthetic design",
+             "locator": None, "app": "example", "kind": "note"}
+    second = {"uri": "hoard://example/note/assembly", "title": "Synthetic assembly",
+              "locator": "section:overview", "app": "example", "kind": "note"}
+    monkeypatch.setattr(fam_related, "related", lambda **args: {
+        "ok": True, "apps": [{"app": "example", "name": "Example"}], "items": [first, second],
+    })
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.locator("hoard-related").scroll_into_view_if_needed()
+    choices = page.get_by_label("Relacionado que se va a guardar")
+    choices.select_option(label="Synthetic assembly")
+    with page.expect_response(lambda response: response.request.method == "POST"
+                              and "family_reference_save" in (response.request.post_data or "")) as saved:
+        page.get_by_role("button", name="Guardar relacionado en el proyecto").click()
+    assert saved.value.ok, saved.value.json()
+    page.get_by_text("Relacionado guardado en el proyecto.", exact=True).wait_for(timeout=3000)
+    expected = {key: second[key] for key in ("uri", "title", "locator")}
+    assert mcp_call(base, token, "atlas_family_references", {"project_id": project["id"]})["references"] == [expected]

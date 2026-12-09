@@ -2,7 +2,7 @@
 // Project-wide read-only inputs, backed by Atlas's existing file tools.
 (function (root) {
   const drafts = new Map(), checks = new Map();
-  let activePanel = null, activeDraft = null, activeProject = null;
+  let activePanel = null, activeDraft = null, activeReferenceProject = null;
   const node = (tag, text, cls) => { const el=document.createElement(tag); if(text!==undefined)el.textContent=text; if(cls)el.className=cls; return el; };
   const defaults = project => ({source_path:"", title:"", app:project.owner});
   const english = () => document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
@@ -299,7 +299,7 @@
 
   function snapshot() {
     if (!activePanel?.isConnected || !activeDraft?.open) return null;
-    return {form:"file_link_source", mode:"create", project_id:activeProject, fields:{...activeDraft.values}};
+    return {form:"file_link_source", mode:"create", project_id:activeReferenceProject, fields:{...activeDraft.values}};
   }
   function create({view, call, copy, refresh}) {
     const project=view.project;
@@ -308,8 +308,8 @@
     let draft=drafts.get(project.id);
     if(!draft){draft={values:defaults(project),open:false,saving:false,requestId:null,error:""};drafts.set(project.id,draft);}
     const panel=node("section",undefined,"external-references");panel.setAttribute("aria-label","Referencias externas del proyecto");
-    activePanel=panel;activeDraft=draft;activeProject=project.id;
-    const isCurrent=()=>activeProject===project.id&&activePanel?.isConnected;
+    activePanel=panel;activeDraft=draft;activeReferenceProject=project.id;
+    const isCurrent=()=>activeReferenceProject===project.id&&activePanel?.isConnected;
     const heading=node("div",undefined,"file-header"),toggle=node("button",draft.open?"Cerrar formulario":"Añadir referencia externa");toggle.type="button";
     toggle.setAttribute("aria-expanded",String(draft.open));toggle.setAttribute("aria-controls","external-reference-form");
     heading.append(node("h3","Referencias externas del proyecto"),toggle);
@@ -391,7 +391,56 @@
 
 
   function familyAddress(reference) {
-    return reference.uri + (reference.locator ? "#" + encodeURIComponent(reference.locator) : "");
+    return reference.locator ? reference.uri.split("#", 1)[0] + "#" + encodeURIComponent(reference.locator) : reference.uri;
+  }
+
+  const relatedSavers = new WeakMap();
+
+  function offerToSaveRelated(event) {
+    const related = event.target;
+    if (related.localName !== "hoard-related" || !related.closest("main")) return;
+    relatedSavers.get(related)?.remove();
+    relatedSavers.delete(related);
+    const project = typeof activeProject !== "undefined" ? activeProject : null;
+    const items = related.data?.items;
+    if (event.detail.state !== "ready" || !project || !items?.length) return;
+    const form = node("form", undefined, "project-filter");
+    form.lang = tr("es", "en");
+    const label = node("label", tr("Relacionado que se va a guardar", "Related item to save"), "wide");
+    const choices = node("select");
+    for (const [index, item] of items.entries()) {
+      const option = node("option", item.title || item.uri);
+      option.value = String(index);
+      choices.append(option);
+    }
+    label.append(choices);
+    const save = node("button", tr("Guardar relacionado en el proyecto", "Save related item to project"), "wide");
+    save.type = "submit";
+    const status = node("p", undefined, "reference-feedback wide");
+    status.setAttribute("role", "status");
+    form.append(label, save, status);
+    related.after(form);
+    relatedSavers.set(related, form);
+    choices.addEventListener("change", () => { status.textContent = ""; });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const item = items[Number(choices.value)];
+      choices.disabled = save.disabled = true;
+      status.textContent = tr("Guardando relacionado…", "Saving related item…");
+      try {
+        await call("family_reference_save", {
+          project_id:project.id, uri:familyAddress(item), title:(item.title || "").slice(0, 200),
+        });
+        status.textContent = tr("Relacionado guardado en el proyecto.", "Related item saved to project.");
+        if (form.isConnected) {
+          document.getElementById("atlas-family-links")?.dispatchEvent(new Event("atlas:family-link-saved"));
+        }
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        choices.disabled = save.disabled = false;
+      }
+    });
   }
 
   function familyLookup(projectId, call, saved) {
@@ -479,6 +528,7 @@
     const project_id = project.id;
     const details = node("details", undefined, "external-references");
     details.lang = tr("es", "en");
+    details.id = "atlas-family-links";
     details.append(node("summary", tr("Enlaces guardados de la familia", "Saved family links")));
     const form = node("form");
     function field(name, label) {
@@ -542,6 +592,7 @@
       }
     }
 
+    details.addEventListener("atlas:family-link-saved", () => { if (details.open) load(); });
     retry.addEventListener("click", () => load());
     details.addEventListener("toggle", () => { if (details.open) load(); });
     form.addEventListener("submit", async event => {
@@ -827,6 +878,7 @@
     showRecentItems();
   }
 
+  document.addEventListener?.("hoard-related-state", offerToSaveRelated);
   document.addEventListener?.("DOMContentLoaded", installRecentItems);
   document.addEventListener?.("DOMContentLoaded", installCatalogueSearch);
   root.atlasExternalReferences={create,snapshot};

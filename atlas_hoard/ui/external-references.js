@@ -472,6 +472,72 @@
     return details;
   }
 
+  function fileRevisions(file, call) {
+    const details = node("details", undefined, "external-references");
+    details.lang = tr("es", "en");
+    const fields = node("div", undefined, "project-filter");
+    const label = node("label", tr("Revisión", "Revision"), "wide");
+    const select = node("select");
+    label.append(select);
+    fields.append(label);
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const content = node("div");
+    details.append(node("summary", tr("Revisiones y sus derivados", "Revisions and their outputs")),
+      fields, status, content);
+
+    async function read(revision) {
+      select.disabled = true;
+      status.textContent = tr("Consultando revisiones…", "Looking up revisions…");
+      content.replaceChildren();
+      try {
+        const response = await call("file_revision", {file_id:file.id, ...(revision ? {revision} : {})});
+        select.replaceChildren();
+        for (const entry of response.history) {
+          const option = node("option", tr(`Revisión ${entry.seq}`, `Revision ${entry.seq}`) +
+            (entry.revision === response.current ? tr(" · actual", " · current") : ""));
+          option.value = String(entry.seq);
+          select.append(option);
+        }
+        const selected = response.history.find(entry => String(entry.seq) === revision ||
+          entry.revision === response.ref.revision);
+        if (selected) select.value = String(selected.seq);
+        status.textContent = response.state === "available" ? "" :
+          tr("Los bytes de esta revisión ya no están disponibles en Atlas.",
+             "The bytes for this revision are no longer available in Atlas.");
+        if (response.ref.revision) content.append(node("p", response.ref.revision, "path"));
+        if (response.download_url) {
+          const download = node("a", tr("Descargar esta revisión", "Download this revision"));
+          download.href = response.download_url;
+          download.download = "";
+          content.append(download);
+        }
+        if (!response.derived.length) {
+          content.append(node("p", tr("Ningún derivado registrado usa esta revisión.",
+            "No registered outputs use this revision."), "muted"));
+          return;
+        }
+        const list = node("ul", undefined, "reference-list");
+        for (const entry of response.derived) {
+          const row = node("li");
+          const link = node("a", entry.output.title);
+          link.href = "/?file=" + encodeURIComponent(entry.output.id);
+          row.append(link, node("p", entry.operation + " · v" + entry.version, "muted"));
+          list.append(row);
+        }
+        content.append(node("h3", tr("Derivados de esta revisión", "Outputs of this revision")), list);
+      } catch {
+        status.textContent = tr("No se pudieron leer las revisiones.", "Could not read the revisions.");
+      } finally {
+        select.disabled = false;
+      }
+    }
+
+    details.addEventListener("toggle", () => { if (details.open) read(select.value); });
+    select.addEventListener("change", () => read(select.value));
+    return details;
+  }
+
   function datasetAction(file, call) {
     const panel = node("section");
     panel.lang = tr("es", "en");
@@ -567,7 +633,7 @@
       const file = detail.file;
       const actions = node("div", undefined, "reference-actions");
       if (file.exists) actions.append(fileDownload(file));
-      const controls = [actions, filePreview(file, call), fileLineage(file, call), studySource(file, call)];
+      const controls = [actions, filePreview(file, call), fileLineage(file, call), fileRevisions(file, call), studySource(file, call)];
       const path = file.relative_path || file.source_path || "";
       if (/\.(csv|tsv|xlsx|xlsm|parquet|json|jsonl|ndjson|sqlite|sqlite3|db)$/i.test(path)) {
         controls.push(datasetAction(file, call));

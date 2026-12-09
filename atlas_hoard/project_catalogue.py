@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+from urllib.parse import urlencode
 
 from .hoard_link import fam_know, fam_open, family
 from .store import MAX_FILE_BYTES, StoreError, Workspace, app_id, canonical, search_text, text
@@ -60,6 +61,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_file_preview": self.file_preview,
             "atlas_file_table_preview": self.file_table_preview,
             "atlas_file_download": self.file_download,
+            "atlas_file_revision": self.file_revision,
             "atlas_file_lineage": self.file_lineage,
             "atlas_file_lineage_publish": self.file_lineage_publish,
             "atlas_catalogue_search": self.search_catalogue,
@@ -242,8 +244,44 @@ class CatalogueWorkspace(Workspace):
 
     def file_download(self, args, caller):
         file_id = args.get("file_id")
+        if args.get("revision") is not None:
+            result = self.file_revision(args, caller)
+            response = {"ok": True, "state": result["state"], "ref": result["ref"]}
+            if result["state"] == "available":
+                response.update(download_url=result["download_url"], filename=result["filename"])
+            return response
         original = self.registered_original(file_id, caller)
         return {"ok": True, "download_url": f"/api/files/{file_id}/download", "filename": original.name}
+
+    def file_revision(self, args, caller):
+        caller = app_id(caller)
+        with self._lock, self.db:
+            row, project = self._file(args.get("file_id"), caller)
+            row = self._refresh(row, project)
+            source = self._file_view(row, project)
+            history = [dict(revision) for revision in self.db.execute(
+                "SELECT seq, revision, size FROM file_revisions WHERE file_id=? ORDER BY seq DESC", (row["id"],),
+            )]
+            requested = args.get("revision")
+            if requested is None:
+                selected = history[0] if history else None
+            else:
+                selected = next((entry for entry in history
+                                 if str(requested) == str(entry["seq"]) or requested == entry["revision"]), None)
+            revision = selected["revision"] if selected else requested
+            available = bool(selected and source["exists"] and revision == source["revision"])
+            result = {
+                "ok": True, "state": "available" if available else "revision_unavailable",
+                "ref": {"uri": source["uri"], "revision": revision}, "history": history,
+                "current": source["revision"] if source["exists"] else None,
+                "derived": [entry for entry in self.file_lineage(args, caller)["outputs"]
+                            if entry["source_revision"] == revision],
+            }
+            if available:
+                params = urlencode({"revision": revision})
+                result.update(download_url=f"/api/files/{row['id']}/download?{params}",
+                              filename=Path(source["path"]).name)
+            return result
 
     def file_preview(self, args, caller):
         with self._lock:

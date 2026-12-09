@@ -21,7 +21,9 @@ transformaciones y no modifica los originales.
 
 ## Vista previa de texto
 
-`atlas_file_download` devuelve el nombre original y la ruta HTTP local de descarga. Esa ruta entrega los bytes del archivo con la sesión o las credenciales de agente de Atlas.
+`atlas_file_revision` refresca la huella actual, resuelve una revisión por número o huella y muestra qué archivos derivados la usaron. Si se sustituyeron sus bytes, devuelve `revision_unavailable` y conserva los enlaces de procedencia.
+
+`atlas_file_download` admite `revision`. La ruta de descarga coteja esa huella antes de enviar los bytes. Sin `revision`, `atlas_file_download` devuelve el nombre original y la ruta HTTP local de descarga. Esa ruta entrega los bytes del archivo con la sesión o las credenciales de agente de Atlas.
 
 Las fichas y los resultados de `atlas_catalogue_search` incluyen `image_preview_url` cuando el archivo registrado está disponible y admite vista previa de imagen. Atlas carga la imagen al desplegar la vista.
 

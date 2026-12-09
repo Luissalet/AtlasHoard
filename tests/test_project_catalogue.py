@@ -954,3 +954,45 @@ def test_open_the_catalogue_from_a_project_and_with_the_global_shortcut(catalogu
     link.wait_for()
     assert link.get_attribute("href") == "/?file=" + file["id"]
     page.close()
+
+
+def test_resolve_an_exact_revision_and_open_its_older_output(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    folder = Path(project["shared_path"])
+    path = folder / "source.txt"
+    path.write_bytes(b"synthetic first input")
+    (folder / "report.txt").write_bytes(b"synthetic output")
+    args = {"project_id": project["id"]}
+    origin = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/source.txt"})["file"]
+    output = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/report.txt"})["file"]
+    store.dispatch("atlas_derived_publish", {
+        **args, "source_ids": [origin["id"]], "source_revisions": {origin["id"]: origin["revision"]},
+        "output_id": output["id"], "recipe": {"operation": "example report", "version": "1"},
+    })
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?file=" + origin["id"])
+    summary = page.get_by_text("Revisions and their outputs", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    download = panel.get_by_role("link", name="Download this revision")
+    available = base + download.get_attribute("href")
+    assert page.request.get(available).body() == b"synthetic first input"
+
+    path.write_bytes(b"synthetic replacement")
+    changed = page.request.get(available)
+    assert changed.status == 409 and changed.json()["code"] == "revision_unavailable"
+    historical = mcp_call(base, token, "atlas_file_revision", {"file_id": origin["id"], "revision": origin["revision"]})
+    assert historical["ref"]["revision"] == origin["revision"] and historical["state"] == "revision_unavailable"
+    assert historical["current"] != origin["revision"] and historical["derived"][0]["output"]["uri"] == output["uri"]
+
+    page.reload()
+    summary.click()
+    panel.get_by_label("Revision").select_option("1")
+    panel.get_by_text("The bytes for this revision are no longer available in Atlas.", exact=True).wait_for()
+    assert not panel.get_by_role("link", name="Download this revision").count()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    panel.get_by_role("link", name="report.txt").click()
+    page.locator("#file-details").get_by_role("heading", name="report.txt", exact=True).wait_for()
+    page.close()

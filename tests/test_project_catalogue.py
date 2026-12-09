@@ -1242,3 +1242,57 @@ def test_send_ordered_anchored_passages_and_reopen_the_confirmed_notebook(catalo
     )
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()
+
+
+def test_resume_a_saved_family_handoff_after_reopening_the_file(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.csv"
+    path.write_bytes(b"item,quantity\nblue,2\n")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.csv",
+    })["file"]
+
+    seen = []
+    destination = {"uri": "hoard://nightingale/dataset/31", "locator": "row:blue", "revision": "dataset-rev-1"}
+
+    def remote(app, tool, args, **opts):
+        assert app == "nightingale"
+        seen.append((tool, args))
+        request_id = args["request_id"]
+        if tool == "family_delivery_get":
+            receipt = {"status": "missing", "request_id": request_id}
+        elif len(seen) == 1:
+            receipt = {"status": "pending", "request_id": request_id, "job_id": "synthetic-job"}
+        else:
+            assert tool == "dataset_from_revision"
+            receipt = {"status": "done", "request_id": request_id, "result": destination, "outputs": [], "details": {}}
+        return {"ok": True, "result": receipt}
+
+    monkeypatch.setattr(family, "call", remote)
+    settings = {"file_id": file["id"], "revision": file["revision"], "row_key": "item",
+                "columns": [{"name": "item", "type": "text"}, {"name": "quantity", "type": "integer"}]}
+    initial = mcp_call(base, token, "atlas_file_dataset_send_revision", settings)
+    assert initial["status"] == "pending"
+    path.write_bytes(b"item,replacement\nblue,5\n")
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?file=" + file["id"])
+    page.reload()
+    panel = page.get_by_text("Family handoffs", exact=True)
+    panel.click()
+    status = panel.locator("..")
+    status.get_by_text("Awaiting confirmation.", exact=True).wait_for()
+    status.get_by_role("button", name="Check or resume handoff").click()
+    status.get_by_role("link", name="Open handoff result").wait_for()
+    assert [operation for operation, _ in seen] == [
+        "dataset_from_revision", "family_delivery_get", "dataset_from_revision",
+    ]
+    assert seen[0][1] == seen[2][1]
+    result = mcp_call(base, token, "atlas_file_delivery_resume", {"request_id": initial["request_id"]})
+    assert result["result"] == destination and len(seen) == 3
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()

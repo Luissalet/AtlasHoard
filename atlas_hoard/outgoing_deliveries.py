@@ -9,14 +9,23 @@ from .hoard_link import fam_open, family
 from .store import app_id, canonical
 
 
+HANDOFF_APPS = {"dataset_from_revision": "nightingale", "study_import_passages": "hypatia"}
+
+
 class OutgoingDeliveries:
     def _init_outgoing_deliveries(self):
         self.db.execute("""CREATE TABLE IF NOT EXISTS outgoing_deliveries (
             request_id TEXT PRIMARY KEY, file_id TEXT NOT NULL REFERENCES files(id), operation TEXT NOT NULL,
-            revision TEXT NOT NULL, receipt TEXT NOT NULL)""")
+            revision TEXT NOT NULL, receipt TEXT NOT NULL, envelope TEXT,
+            title TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'done')""")
+        columns = {row["name"] for row in self.db.execute("PRAGMA table_info(outgoing_deliveries)")}
+        for name, definition in (("envelope", "TEXT"), ("title", "TEXT NOT NULL DEFAULT ''"),
+                                 ("state", "TEXT NOT NULL DEFAULT 'done'")):
+            if name not in columns:
+                self.db.execute(f"ALTER TABLE outgoing_deliveries ADD COLUMN {name} {definition}")
 
     def _sent_file_rows(self, file_id, operation, revision=None):
-        query = "SELECT receipt FROM outgoing_deliveries WHERE file_id=? AND operation=?"
+        query = "SELECT receipt FROM outgoing_deliveries WHERE file_id=? AND operation=? AND state='done'"
         params = (file_id, operation)
         if revision is not None:
             query += " AND revision=?"
@@ -24,7 +33,31 @@ class OutgoingDeliveries:
         rows = self.db.execute(query + " ORDER BY rowid DESC", params)
         return [json.loads(row["receipt"]) for row in rows]
 
-    def _send_file_handoff(self, file, project, app, operation, origin, payload, flow_id, title):
+    def _outgoing_row(self, request_id):
+        return self.db.execute("SELECT * FROM outgoing_deliveries WHERE request_id=?", (request_id,)).fetchone()
+
+    def file_outgoing_deliveries(self, args, caller):
+        with self._lock:
+            file, _ = self._file(args.get("file_id"), app_id(caller))
+            rows = self.db.execute(
+                "SELECT * FROM outgoing_deliveries WHERE file_id=? ORDER BY rowid DESC", (file["id"],),
+            )
+            return {"ok": True, "deliveries": [
+                {"app": HANDOFF_APPS[row["operation"]], "title": row["title"] or file["title"],
+                 "revision": row["revision"], "receipt": json.loads(row["receipt"])}
+                for row in rows
+            ]}
+
+    def file_delivery_resume(self, args, caller):
+        with self._lock:
+            row = self._outgoing_row(args["request_id"])
+            if row is None:
+                return {"status": "missing", "request_id": args["request_id"]}
+            _, project = self._file(row["file_id"], app_id(caller))
+        return self._advance_delivery(row, project, recheck=True)
+
+    def _send_file_handoff(self, file, project, operation, origin, payload, flow_id, title):
+        app = HANDOFF_APPS[operation]
         envelope = {
             "v": 1, "origin": origin, "scope": {"sphere": project["sphere"], "project": project["id"]},
             "project": {"uri": f"hoard://atlas/project/{project['id']}", "revision": str(project["created"])},
@@ -32,17 +65,27 @@ class OutgoingDeliveries:
         }
         request_id = "atlas-" + hashlib.sha256(canonical([app, operation, envelope, flow_id]).encode()).hexdigest()
         envelope.update(request_id=request_id, flow_id=flow_id or request_id)
-        with self._lock:
-            saved = self.db.execute("SELECT receipt FROM outgoing_deliveries WHERE request_id=?", (request_id,)).fetchone()
-            if saved is not None:
-                return json.loads(saved["receipt"])
+        with self._lock, self.db:
+            row = self._outgoing_row(request_id)
+            recheck = row is not None
+            if row is None:
+                initial = {"status": "pending", "request_id": request_id}
+                self.db.execute(
+                    """INSERT INTO outgoing_deliveries
+                       (request_id, file_id, operation, revision, receipt, envelope, title, state)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')""",
+                    (request_id, file["id"], operation, origin["revision"], canonical(initial), canonical(envelope), title),
+                )
+                row = self._outgoing_row(request_id)
+        return self._advance_delivery(row, project, recheck)
 
-        response = family.call(app, operation, envelope, timeout=100)
+    @staticmethod
+    def _delivery_reply(response, request_id, app):
         unavailable = {"status": "unavailable", "request_id": request_id}
         receipt = response.get("result")
         if not response.get("ok") or not isinstance(receipt, dict) or receipt.get("request_id") != request_id:
             return unavailable
-        if receipt.get("status") in ("pending", "failed"):
+        if receipt.get("status") in ("pending", "failed", "missing"):
             return receipt
         result = receipt.get("result")
         if receipt.get("status") != "done" or not isinstance(result, dict):
@@ -50,17 +93,35 @@ class OutgoingDeliveries:
         address = fam_open.parse(result.get("uri"))
         if not address or address["app"] != app or not result.get("revision"):
             return unavailable
+        return receipt
+
+    def _advance_delivery(self, row, project, recheck):
+        if row["state"] == "done":
+            return json.loads(row["receipt"])
+
+        operation, request_id = row["operation"], row["request_id"]
+        app = HANDOFF_APPS[operation]
+        receipt = None
+        if recheck:
+            response = family.call(app, "family_delivery_get", {"request_id": request_id}, timeout=12)
+            receipt = self._delivery_reply(response, request_id, app)
+        if (receipt is None or receipt["status"] in ("missing", "unavailable")
+                or receipt["status"] == "failed" and receipt.get("retryable")):
+            response = family.call(app, operation, json.loads(row["envelope"]), timeout=100)
+            receipt = self._delivery_reply(response, request_id, app)
 
         with self._lock, self.db:
             self.db.execute(
-                "INSERT OR IGNORE INTO outgoing_deliveries VALUES (?, ?, ?, ?, ?)",
-                (request_id, file["id"], operation, origin["revision"], canonical(receipt)),
+                "UPDATE outgoing_deliveries SET receipt=?, state=? WHERE request_id=? AND state<>'done'",
+                (canonical(receipt), receipt["status"], request_id),
             )
-            saved = self.db.execute("SELECT receipt FROM outgoing_deliveries WHERE request_id=?", (request_id,)).fetchone()
+            saved = self._outgoing_row(request_id)
             receipt = json.loads(saved["receipt"])
-            ref = receipt["result"]
-            address = fam_open.parse(ref["uri"])
-            self._save_family_reference(project["id"], address["uri"], ref.get("locator") or address["locator"] or "", title)
+            if receipt["status"] == "done":
+                ref = receipt["result"]
+                address = fam_open.parse(ref["uri"])
+                locator = ref.get("locator") or address["locator"] or ""
+                self._save_family_reference(project["id"], address["uri"], locator, row["title"])
             return receipt
 
     def file_dataset_send_revision(self, args, caller):
@@ -77,7 +138,7 @@ class OutgoingDeliveries:
                       "size_bytes": selected["size_bytes"]},
             "columns": args["columns"], "row_key": args["row_key"],
         }
-        return self._send_file_handoff(file, project, "nightingale", "dataset_from_revision", ref, payload,
+        return self._send_file_handoff(file, project, "dataset_from_revision", ref, payload,
                                        args.get("flow_id"), args.get("title") or file["title"])
 
 
@@ -124,5 +185,5 @@ class OutgoingDeliveries:
             passages = [{"source": choices[value]["source"], "excerpt": choices[value]["excerpt"]} for value in selected]
         notebook = args["notebook"]
         payload = {"passages": passages, "notebook": notebook}
-        return self._send_file_handoff(file, project, "hypatia", "study_import_passages", passages[0]["source"], payload,
+        return self._send_file_handoff(file, project, "study_import_passages", passages[0]["source"], payload,
                                        args.get("flow_id"), args.get("title") or file["title"])

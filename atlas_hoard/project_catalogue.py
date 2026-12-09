@@ -65,6 +65,8 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
             "register_design_table": self.register_design_table,
             "family_delivery_get": self.family_delivery_get,
             "atlas_file_deliveries": self.file_deliveries,
+            "atlas_file_outgoing_deliveries": self.file_outgoing_deliveries,
+            "atlas_file_delivery_resume": self.file_delivery_resume,
             "atlas_files_register_batch": self.register_files,
             "atlas_file_relink": self.relink_file,
             "atlas_file_preview": self.file_preview,

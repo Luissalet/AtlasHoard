@@ -21,6 +21,8 @@ transformaciones y no modifica los originales.
 
 ## Vista previa de texto
 
+`atlas_file_outgoing_deliveries` lista los envíos de un archivo. `atlas_file_delivery_resume` consulta `family_delivery_get` en el destino y, si hace falta, repite el sobre guardado con el mismo identificador. Los resultados confirmados quedan en la ficha y en las referencias del proyecto.
+
 `register_work_file` recibe el sobre de entrega v1 con `payload.upload_id`, `mime`, `sha256`, `size_bytes` y `label`. Recupera la ficha del archivo subido al proyecto, coteja sus bytes y devuelve la URI y la revisión confirmada. `family_delivery_get` recupera el recibo por `request_id`. La ficha muestra las entregas y abre el origen con su localizador mediante `atlas_file_deliveries`.
 
 `register_design_table` admite el mismo sobre con `payload.table`, `design` y `columns`. Coteja la revisión del archivo registrado en el proyecto, devuelve su referencia con el localizador de la tabla y conserva el diseño y las columnas en el recibo. La ficha de Atlas muestra el enlace al diseño.

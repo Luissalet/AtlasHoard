@@ -536,8 +536,8 @@
         if (receipt.status === "done") {
           await updated();
         } else if (receipt.status === "pending") {
-          status.textContent = tr("El conjunto está en preparación. Puedes consultar el mismo envío de nuevo.",
-            "The dataset is being prepared. You can check the same handoff again.");
+          status.textContent = tr("El conjunto está en preparación. Puedes retomarlo en Envíos de la familia.",
+            "The dataset is being prepared. You can resume it under Family handoffs.");
         } else if (receipt.status === "revision_unavailable") {
           status.textContent = tr("Los bytes de esta revisión no están disponibles.",
             "The bytes for this revision are unavailable.");
@@ -878,8 +878,8 @@
           showLinks(response.notebooks);
           status.textContent = tr("Pasajes confirmados en el cuaderno.", "Passages confirmed in the notebook.");
         } else if (receipt.status === "pending") {
-          status.textContent = tr("El envío sigue en curso. Puedes consultar el mismo envío de nuevo.",
-            "The handoff is in progress. You can check the same handoff again.");
+          status.textContent = tr("El envío sigue en curso. Puedes retomarlo en Envíos de la familia.",
+            "The handoff is in progress. You can resume it under Family handoffs.");
         } else {
           status.textContent = unavailable;
         }
@@ -892,6 +892,63 @@
     return details;
   }
 
+  function fileOutgoingDeliveries(file, call) {
+    const details = node("details", undefined, "external-references");
+    details.lang = tr("es", "en");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const list = node("ul", undefined, "reference-list");
+    details.append(node("summary", tr("Envíos de la familia", "Family handoffs")), status, list);
+
+    async function read() {
+      status.textContent = tr("Consultando envíos…", "Looking up handoffs…");
+      list.replaceChildren();
+      try {
+        const {deliveries} = await call("file_outgoing_deliveries", {file_id:file.id});
+        for (const delivery of deliveries) {
+          const receipt = delivery.receipt;
+          const row = node("li");
+          const target = delivery.app === "hypatia" ? "Hypatia" : "Nightingale";
+          const messages = {
+            done:tr("Envío confirmado.", "Handoff confirmed."),
+            pending:tr("Pendiente de confirmación.", "Awaiting confirmation."),
+            failed:tr("El destino comunicó un fallo.", "The destination reported a failure."),
+          };
+          row.append(node("p", delivery.title + " · " + target),
+            node("p", delivery.revision, "path"),
+            node("p", messages[receipt.status] || tr("El destino no ha confirmado el envío.",
+              "The destination did not confirm the handoff."), "muted"));
+          if (receipt.status === "done") {
+            row.append(handoffLink(receipt, tr("Abrir resultado del envío", "Open handoff result")));
+          } else {
+            const resume = node("button", tr("Consultar o retomar envío", "Check or resume handoff"), "quiet");
+            resume.type = "button";
+            resume.addEventListener("click", async () => {
+              resume.disabled = true;
+              status.textContent = tr("Consultando al destino…", "Checking with the destination…");
+              try {
+                await call("file_delivery_resume", {request_id:receipt.request_id});
+                await read();
+                details.querySelector("summary").focus();
+              } catch {
+                resume.disabled = false;
+                status.textContent = tr("No se pudo retomar el envío.", "Could not resume the handoff.");
+              }
+            });
+            row.append(resume);
+          }
+          list.append(row);
+        }
+        status.textContent = deliveries.length ? "" : tr("El archivo aún no tiene envíos.", "The file has no handoffs yet.");
+      } catch {
+        status.textContent = tr("No se pudieron leer los envíos.", "Could not read the handoffs.");
+      }
+    }
+
+    details.addEventListener("toggle", () => { if (details.open) read(); });
+    return details;
+  }
+
   function attachFileActions(call) {
     const card = document.getElementById?.("file-details");
     const detail = typeof fileDetails !== "undefined" ? fileDetails : null;
@@ -900,7 +957,7 @@
       const actions = node("div", undefined, "reference-actions");
       if (file.exists) actions.append(fileDownload(file));
       const controls = [actions, filePreview(file, call), fileLineage(file, call), fileRevisions(file, call),
-        fileDeliveries(file, call), studyPassages(file, call), studySource(file, call)];
+        fileDeliveries(file, call), fileOutgoingDeliveries(file, call), studyPassages(file, call), studySource(file, call)];
       const path = file.relative_path || file.source_path || "";
       if (/\.(csv|tsv|xlsx|xlsm|parquet|json|jsonl|ndjson|sqlite|sqlite3|db)$/i.test(path)) {
         controls.push(datasetAction(file, call));

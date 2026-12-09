@@ -41,6 +41,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - **Origen y derivados** abre desde la ficha los archivos de origen y los derivados registrados, con la operación y la versión de cada resultado. **Publicar dependencia** enlaza la salida con su origen en la memoria central.
 - **Descargar original** guarda el archivo registrado en el dispositivo desde el resultado de búsqueda o la ficha.
 - **Vista previa de imagen** muestra las imágenes compatibles con el navegador en el resultado de búsqueda y en la ficha. La imagen se carga al desplegar la vista.
+- **Vista previa de tabla** muestra el encabezado y las primeras filas de un CSV o TSV desde el resultado de búsqueda o la ficha.
 - **Vista previa de texto** muestra el comienzo de un archivo registrado en UTF-8 o UTF-16 desde su ficha o desde un resultado de búsqueda.
 - **Recuperar archivo movido** aparece en la ficha de un archivo ausente. Actualiza su ubicación dentro del proyecto y conserva su dirección, anclas e historial de revisiones.
 - **Registrar archivos de una carpeta** detecta archivos sin registrar en una carpeta compartida o nativa. Permite registrar varios de una vez y conserva seleccionados los que requieren reintento.

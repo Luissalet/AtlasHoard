@@ -842,3 +842,34 @@ def test_image_preview_loads_on_demand_from_search_and_the_file_card(catalogue, 
     image.wait_for()
     assert image.get_attribute("src") == image_path
     page.close()
+
+
+def test_preview_delimited_table_before_opening_a_file(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    data = 'item;quantity\n"blue;green";2\n' + "red;1\n" * 25
+    (Path(project["shared_path"]) / "synthetic.csv").write_text(data, encoding="utf-8")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.csv", "title": "Synthetic table",
+    })["file"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base)
+    page.get_by_text("Find files across projects", exact=True).click()
+    page.get_by_label("Title or path").fill(file["title"])
+    page.get_by_role("button", name="Search files", exact=True).click()
+    page.get_by_text("Table preview", exact=True).click()
+    table = page.get_by_role("table", name=file["title"])
+    table.get_by_role("columnheader", name="quantity").wait_for()
+    table.get_by_role("cell", name="blue;green").wait_for()
+    page.get_by_text("Showing the first rows.", exact=True).wait_for()
+    assert page.get_by_text("Text preview", exact=True).is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    result = mcp_call(base, token, "atlas_file_table_preview", {"file_id": file["id"]})
+    assert result["rows"][0] == ["blue;green", "2"]
+    assert result["truncated"] and len(result["rows"]) == 12
+
+    page.goto(base + "/?file=" + file["id"])
+    page.locator("#file-details").get_by_text("Table preview", exact=True).click()
+    page.get_by_role("table", name=file["title"]).get_by_role("cell", name="blue;green").wait_for()
+    page.close()

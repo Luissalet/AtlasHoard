@@ -3,7 +3,9 @@
 from pathlib import Path
 import base64
 import codecs
+import csv
 import hashlib
+import io
 import json
 import os
 
@@ -53,6 +55,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_files_register_batch": self.register_files,
             "atlas_file_relink": self.relink_file,
             "atlas_file_preview": self.file_preview,
+            "atlas_file_table_preview": self.file_table_preview,
             "atlas_file_download": self.file_download,
             "atlas_file_lineage": self.file_lineage,
             "atlas_file_lineage_publish": self.file_lineage_publish,
@@ -217,8 +220,11 @@ class CatalogueWorkspace(Workspace):
 
     def _file_view(self, row, project):
         file = super()._file_view(row, project)
-        if file["exists"] and image_preview_type(file["path"]):
-            file["image_preview_url"] = f"/api/files/{file['id']}/image"
+        if file["exists"]:
+            if image_preview_type(file["path"]):
+                file["image_preview_url"] = f"/api/files/{file['id']}/image"
+            if Path(file["path"]).suffix.lower() in (".csv", ".tsv"):
+                file["table_preview"] = True
         return file
 
     def registered_original(self, file_id, caller):
@@ -238,11 +244,12 @@ class CatalogueWorkspace(Workspace):
         with self._lock:
             file, project = self._file(args.get("file_id"), app_id(caller))
             source = self._file_view(file, project)
-        if not source["exists"]:
-            return {"ok": True, "state": "missing"}
-        limit = 8192
+        return self._file_excerpt(Path(source["path"]), 8192)
+
+    @staticmethod
+    def _file_excerpt(path, limit):
         try:
-            with Path(source["path"]).open("rb") as stream:
+            with path.open("rb") as stream:
                 raw = stream.read(limit + 1)
         except FileNotFoundError:
             return {"ok": True, "state": "missing"}
@@ -257,6 +264,46 @@ class CatalogueWorkspace(Workspace):
         if "\x00" in preview:
             return {"ok": True, "state": "unsupported"}
         return {"ok": True, "state": "ready", "text": preview, "truncated": truncated}
+
+    def file_table_preview(self, args, caller):
+        with self._lock:
+            file, project = self._file(args.get("file_id"), app_id(caller))
+            source = self._file_view(file, project)
+        if not source["exists"]:
+            return {"ok": True, "state": "missing"}
+        if not source.get("table_preview"):
+            return {"ok": True, "state": "unsupported"}
+
+        path = Path(source["path"])
+        excerpt = self._file_excerpt(path, 32768)
+        if excerpt["state"] != "ready":
+            return excerpt
+        sample, truncated = excerpt["text"], excerpt["truncated"]
+        if truncated:
+            last_line = max(sample.rfind("\n"), sample.rfind("\r"))
+            sample = sample[:last_line + 1]
+        delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
+        if sample and delimiter == ",":
+            try:
+                delimiter = csv.Sniffer().sniff(sample, delimiters=",;").delimiter
+            except csv.Error:
+                pass
+
+        rows = []
+        try:
+            for row in csv.reader(io.StringIO(sample, newline=""), delimiter=delimiter, strict=True):
+                if not row:
+                    continue
+                if len(rows) == 13:
+                    truncated = True
+                    break
+                rows.append(row)
+        except csv.Error:
+            if not truncated:
+                return {"ok": True, "state": "unsupported"}
+
+        return {"ok": True, "state": "ready", "columns": rows[0] if rows else [],
+                "rows": rows[1:], "truncated": truncated}
 
     def file_lineage(self, args, caller):
         caller = app_id(caller)
@@ -381,6 +428,7 @@ class CatalogueWorkspace(Workspace):
                                 "exists": file["exists"], "project_id": project["id"],
                                 "project": project["name"], "sphere": project["sphere"],
                                 "image_preview_url": file.get("image_preview_url"),
+                                "table_preview": file.get("table_preview", False),
                             })
                     total += 1
         return {"ok": True, "files": results, "total": total, "has_more": offset + limit < total}

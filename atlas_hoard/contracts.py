@@ -72,6 +72,8 @@ def catalogue():
          {"file_id": field()}, ["file_id"], False),
         ("atlas_file_download", "Get the local HTTP download route and native filename for a registered original. Download the bytes with the existing Atlas session or agent credential.",
          {"file_id": field()}, ["file_id"], True),
+        ("atlas_file_table_preview", "Read the header and up to twelve rows of a registered CSV or TSV. Reports missing, unsupported or unavailable input and indicates when the preview is partial.",
+         {"file_id": field()}, ["file_id"], True),
         ("atlas_file_preview", "Read the beginning of a registered UTF-8 or UTF-16 text file without updating its revision. Returns missing, unavailable or unsupported if a preview cannot be read.",
          {"file_id": field()}, ["file_id"], True),
         ("atlas_file_relink", "Point a registered file to an existing path inside its project after a move or rename. Keeps the file ID, URI and anchors, and records the current revision. Does not move the original.",

@@ -41,6 +41,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Sources and derived files** in the file card opens the registered inputs and outputs, with the operation and version of each result. **Publish dependency** links an output to its source in central memory.
 - **Download original** saves the registered file to your device from the search result or the file card.
 - **Image preview** displays a browser-supported image from its search result or file card. The image loads when the preview opens.
+- **Table preview** displays the header and first rows of a CSV or TSV from its search result or file card.
 - **Text preview** shows the beginning of a registered UTF-8 or UTF-16 file from a search result or its file card.
 - **Relink moved file** opens from a missing file card. It updates the location of a renamed or moved file inside the project while keeping its URI, anchors and revision history.
 - **Register files from a folder** finds unregistered files in a shared or native folder. Select several to register in one operation. Each file keeps its own result, so files that still need attention remain selected.

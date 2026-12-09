@@ -267,6 +267,65 @@
     return details;
   }
 
+  function tablePreview(file, call) {
+    const details = node("details");
+    details.lang = tr("es", "en");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const content = node("div", undefined, "table-wrap");
+    content.setAttribute("data-hoard-links", "off");
+    details.append(node("summary", tr("Vista previa de tabla", "Table preview")), status, content);
+    let loading = false;
+    details.addEventListener("toggle", async () => {
+      if (!details.open || loading) return;
+      loading = true;
+      status.textContent = tr("Leyendo tabla…", "Loading table…");
+      content.replaceChildren();
+      const unavailable = tr("No se pudo leer la tabla.", "The table could not be read.");
+      try {
+        const response = await call("file_table_preview", {file_id:file.id});
+        if (response.state !== "ready") {
+          status.textContent = response.state === "missing"
+            ? tr("El archivo no está en su ruta.", "The file is missing from its path.") : unavailable;
+          return;
+        }
+        if (!response.columns.length) {
+          status.textContent = response.truncated
+            ? tr("La muestra no contiene filas completas.", "The preview contains no complete rows.")
+            : tr("La tabla está vacía.", "The table is empty.");
+          return;
+        }
+        const table = node("table");
+        table.setAttribute("aria-label", file.title);
+        const head = node("thead"), headings = node("tr"), body = node("tbody");
+        for (const column of response.columns) {
+          const cell = node("th", column);
+          cell.scope = "col";
+          headings.append(cell);
+        }
+        head.append(headings);
+        for (const values of response.rows) {
+          const row = node("tr");
+          for (const value of values) row.append(node("td", value));
+          body.append(row);
+        }
+        table.append(head, body);
+        // Keep every preview column visible in the scrollable table on small screens.
+        for (const cell of table.querySelectorAll("th:nth-child(2), td:nth-child(2)")) {
+          cell.style.display = "table-cell";
+        }
+        content.append(table);
+        status.textContent = response.truncated
+          ? tr("Se muestran las primeras filas.", "Showing the first rows.") : "";
+      } catch {
+        status.textContent = unavailable;
+      } finally {
+        loading = false;
+      }
+    });
+    return details;
+  }
+
   function filePreview(file, call) {
     if (file.image_preview_url) return imagePreview(file);
     const fileId = file.id;
@@ -307,7 +366,10 @@
         if (requestId === loadId) status.textContent = tr("No se pudo leer el archivo.", "The file could not be read.");
       }
     });
-    return details;
+    if (!file.table_preview) return details;
+    const previews = node("div");
+    previews.append(tablePreview(file, call), details);
+    return previews;
   }
 
   function studySource(file, call) {

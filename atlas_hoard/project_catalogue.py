@@ -18,6 +18,10 @@ class CatalogueWorkspace(Workspace):
                 project_id TEXT NOT NULL REFERENCES projects(id),
                 uri TEXT NOT NULL, locator TEXT NOT NULL, title TEXT NOT NULL,
                 PRIMARY KEY (project_id, uri, locator))""")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS catalogue_pins (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                query TEXT NOT NULL, sphere TEXT NOT NULL, availability TEXT NOT NULL,
+                UNIQUE (query, sphere, availability))""")
 
     def dispatch(self, tool, args=None, caller="hub"):
         handlers = {
@@ -26,6 +30,9 @@ class CatalogueWorkspace(Workspace):
             "atlas_file_relink": self.relink_file,
             "atlas_file_preview": self.file_preview,
             "atlas_catalogue_search": self.search_catalogue,
+            "atlas_catalogue_pins": self.catalogue_pins,
+            "atlas_catalogue_pin": self.catalogue_pin,
+            "atlas_catalogue_unpin": self.catalogue_unpin,
             "atlas_project_attention": self.project_attention,
             "atlas_family_references": self.family_references,
             "atlas_family_search": self.family_search,
@@ -135,19 +142,25 @@ class CatalogueWorkspace(Workspace):
 
         return self._mutate("atlas_file_relink", args, caller, relink)
 
-    def search_catalogue(self, args, caller):
-        query = text(args.get("query", ""), "query")
-        terms = search_text(query).split()
+    @staticmethod
+    def _catalogue_filters(args):
         availability = args.get("availability", "all")
         if availability not in ("all", "present", "missing"):
             raise StoreError("availability must be all, present or missing")
+        return {"query": text(args.get("query", ""), "query"),
+                "sphere": args.get("sphere") or "", "availability": availability}
+
+    def search_catalogue(self, args, caller):
+        filters = self._catalogue_filters(args)
+        terms = search_text(filters["query"]).split()
+        availability = filters["availability"]
         offset = args.get("offset", 0)
         if type(offset) is not int or offset < 0:
             raise StoreError("offset must be a nonnegative integer")
         limit = 20
         results, total = [], 0
         with self._lock:
-            projects = super().dispatch("atlas_projects", {"sphere": args.get("sphere")}, caller)
+            projects = super().dispatch("atlas_projects", {"sphere": filters["sphere"]}, caller)
             for project in projects["projects"]:
                 rows = self.db.execute(
                     "SELECT * FROM files WHERE project_id=? ORDER BY title COLLATE NOCASE, id",
@@ -170,6 +183,30 @@ class CatalogueWorkspace(Workspace):
                             })
                     total += 1
         return {"ok": True, "files": results, "total": total, "has_more": offset + limit < total}
+
+    def catalogue_pins(self, args, caller):
+        with self._lock:
+            rows = self.db.execute("SELECT id, query, sphere, availability FROM catalogue_pins ORDER BY id DESC")
+            return {"ok": True, "pins": [dict(row) for row in rows]}
+
+    def catalogue_pin(self, args, caller):
+        filters = self._catalogue_filters(args)
+        with self._lock, self.db:
+            self.db.execute(
+                """INSERT INTO catalogue_pins (query, sphere, availability) VALUES (:query, :sphere, :availability)
+                   ON CONFLICT(query, sphere, availability) DO NOTHING""",
+                filters,
+            )
+            row = self.db.execute(
+                """SELECT id, query, sphere, availability FROM catalogue_pins
+                   WHERE query=:query AND sphere=:sphere AND availability=:availability""", filters,
+            ).fetchone()
+            return {"ok": True, "pin": dict(row)}
+
+    def catalogue_unpin(self, args, caller):
+        with self._lock, self.db:
+            deleted = self.db.execute("DELETE FROM catalogue_pins WHERE id=?", (args.get("id"),))
+            return {"ok": True, "removed": bool(deleted.rowcount)}
 
     def project_attention(self, args, caller):
         with self._lock:

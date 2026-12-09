@@ -850,7 +850,15 @@
     const more = node("button", tr("Cargar más", "Load more"), "quiet");
     more.type = "button";
     more.hidden = true;
-    section.append(form, status, hits, more);
+    const pin = node("button", tr("Fijar búsqueda", "Pin search"), "quiet");
+    pin.type = "button";
+    pin.hidden = true;
+    const pins = node("details");
+    const pinsStatus = node("p", undefined, "reference-feedback");
+    pinsStatus.setAttribute("role", "status");
+    const pinsList = node("ul", undefined, "reference-list");
+    pins.append(node("summary", tr("Búsquedas fijadas", "Pinned searches")), pinsStatus, pinsList);
+    section.append(pins, form, status, pin, hits, more);
     marker.after(section);
     let offset = 0, filters;
     const saved = new URLSearchParams(location.search);
@@ -858,22 +866,81 @@
     const sphereParam = "catalogue_scope";
     const availabilityParam = "catalogue_availability";
 
+    function searchAddress(filters) {
+      const address = new URL(location.pathname, location.href);
+      address.searchParams.set(queryParam, filters.query);
+      if (filters.sphere) address.searchParams.set(sphereParam, filters.sphere);
+      if (filters.availability !== "all") address.searchParams.set(availabilityParam, filters.availability);
+      return address;
+    }
+
+    async function loadPins() {
+      pinsStatus.textContent = tr("Cargando búsquedas fijadas…", "Loading pinned searches…");
+      try {
+        const response = await call("catalogue_pins", {});
+        pinsList.replaceChildren();
+        for (const savedSearch of response.pins) {
+          const row = node("li");
+          const link = node("a", savedSearch.query || tr("Todos los archivos", "All files"));
+          link.href = searchAddress(savedSearch);
+          const labels = [
+            savedSearch.sphere && [...sphere.options].find(option => option.value === savedSearch.sphere)?.label,
+            savedSearch.availability !== "all" &&
+              [...availability.options].find(option => option.value === savedSearch.availability)?.label,
+          ].filter(Boolean);
+          row.append(link);
+          if (labels.length) row.append(node("p", labels.join(" · "), "muted"));
+          const remove = node("button", tr("Quitar búsqueda", "Unpin search"), "quiet");
+          remove.type = "button";
+          remove.addEventListener("click", async () => {
+            remove.disabled = true;
+            try {
+              await call("catalogue_unpin", {id:savedSearch.id});
+              await loadPins();
+              pins.querySelector("summary").focus();
+            } catch (error) {
+              pinsStatus.textContent = error.message;
+              remove.disabled = false;
+            }
+          });
+          row.append(remove);
+          pinsList.append(row);
+        }
+        pinsStatus.textContent = response.pins.length ? "" : tr("Todavía no hay búsquedas fijadas.", "No pinned searches yet.");
+      } catch {
+        pinsStatus.textContent = tr("No se pudieron cargar las búsquedas fijadas.", "Could not load pinned searches.");
+      }
+    }
+
+    pins.addEventListener("toggle", () => { if (pins.open) loadPins(); });
+    pin.addEventListener("click", async () => {
+      pin.disabled = true;
+      status.textContent = tr("Guardando búsqueda…", "Saving search…");
+      try {
+        await call("catalogue_pin", filters);
+        status.textContent = tr("Búsqueda fijada.", "Search pinned.");
+        if (pins.open) await loadPins();
+        else pins.open = true;
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        pin.disabled = false;
+      }
+    });
+
     async function search(replace) {
       if (replace) {
         offset = 0;
         filters = {query:query.value, sphere:sphere.value, availability:availability.value || "all"};
         hits.replaceChildren();
-        const address = new URL(location.pathname, location.href);
-        address.searchParams.set(queryParam, filters.query);
-        if (filters.sphere) address.searchParams.set(sphereParam, filters.sphere);
-        if (filters.availability !== "all") address.searchParams.set(availabilityParam, filters.availability);
-        history.replaceState(history.state, "", address);
+        history.replaceState(history.state, "", searchAddress(filters));
       }
-      submit.disabled = more.disabled = true;
+      submit.disabled = more.disabled = pin.disabled = true;
       status.textContent = tr("Buscando archivos…", "Looking for files…");
       hits.setAttribute("aria-busy", "true");
       try {
         const result = await call("catalogue_search", {...filters, offset});
+        pin.hidden = false;
         for (const file of result.files) {
           const row = node("li");
           const link = node("a", file.title, "path");
@@ -891,7 +958,7 @@
         status.textContent = error.message;
       } finally {
         hits.removeAttribute("aria-busy");
-        submit.disabled = more.disabled = false;
+        submit.disabled = more.disabled = pin.disabled = false;
       }
     }
     form.addEventListener("submit", event => {

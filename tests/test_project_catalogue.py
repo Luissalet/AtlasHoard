@@ -497,3 +497,40 @@ def test_publish_saved_link_as_a_relation_in_central_memory(catalogue, headless,
     assert published[0] == published[1]
     assert published[0]["to_label"] == "Synthetic design · page:2"
     assert published[0]["scope"] == {"sphere": "work", "project": project["id"]}
+
+
+def test_pinned_catalogue_search_reopens_its_filters(catalogue, headless):
+    store, base, token = catalogue
+    for sphere, title in (("personal", "Home sketch"), ("work", "Office sketch")):
+        project = store.dispatch("atlas_project_create", {"name": title, "sphere": sphere})["project"]
+        path = Path(project["shared_path"]) / "sketch.txt"
+        path.write_text("Example", encoding="utf-8")
+        store.dispatch("atlas_file_register", {
+            "project_id": project["id"], "relative_path": "shared/sketch.txt", "title": title,
+        })
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.set_default_timeout(10000)
+    page.goto(base)
+    page.get_by_text("Find files across projects", exact=True).click()
+    page.get_by_label("Title or path").fill("sketch")
+    page.get_by_text("Filters", exact=True).click()
+    page.get_by_label("Scope", exact=True).select_option("work")
+    page.get_by_role("button", name="Search files", exact=True).click()
+    page.get_by_text("Results: 1.", exact=True).wait_for()
+    page.get_by_role("button", name="Pin search").click()
+    page.get_by_text("Search pinned.", exact=True).wait_for()
+    pin, = mcp_call(base, token, "atlas_catalogue_pins", {})["pins"]
+    assert pin["query"] == "sketch" and pin["sphere"] == "work"
+    assert mcp_call(base, token, "atlas_catalogue_pin", {"query": "sketch", "sphere": "work"})["pin"] == pin
+
+    page.goto(base)
+    page.get_by_text("Find files across projects", exact=True).click()
+    page.get_by_text("Pinned searches", exact=True).click()
+    page.get_by_role("link", name="sketch", exact=True).click()
+    page.get_by_role("link", name="Office sketch", exact=True).wait_for()
+    assert page.get_by_role("link", name="Home sketch", exact=True).count() == 0
+    page.get_by_text("Pinned searches", exact=True).click()
+    page.get_by_role("button", name="Unpin search").click()
+    page.get_by_text("No pinned searches yet.", exact=True).wait_for()
+    assert mcp_call(base, token, "atlas_catalogue_pins", {})["pins"] == []

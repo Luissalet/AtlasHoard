@@ -21,6 +21,8 @@ transformaciones y no modifica los originales.
 
 `atlas_catalogue_search` busca archivos registrados por título o ruta entre los proyectos accesibles. Acepta filtros de ámbito y presencia en disco. Devuelve 20 fichas por página con la URI de cada archivo. Pasa `offset` para avanzar. En el resultado se puede copiar la URI o abrir su ficha. La dirección del navegador permite recuperar la búsqueda y sus filtros al volver desde un resultado.
 
+`atlas_catalogue_pin` fija una búsqueda con su texto, ámbito y disponibilidad. `atlas_catalogue_pins` lista las búsquedas fijadas y `atlas_catalogue_unpin` quita una por ID. En el navegador se pueden reabrir desde la búsqueda entre proyectos.
+
 La lista **Abiertos recientemente** conserva las direcciones de proyectos y fichas de archivo en el navegador. En la vista Archivos, los accesos junto al título llevan a las herramientas del proyecto y sitúan el foco en el primer control de la acción.
 
 ## Pendientes del proyecto

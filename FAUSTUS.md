@@ -9,6 +9,10 @@ transformaciones y no modifica los originales.
 
 tlas_files_discover devuelve las rutas relativas sin registrar de la carpeta compartida o nativa elegida. tlas_files_register_batch recibe esas rutas y devuelve los archivos registrados y los errores por archivo. Repetir una ruta conserva el identificador original. Las dos herramientas están disponibles por API y MCP.
 
+## Recuperar archivos movidos
+
+tlas_file_relink reasocia un archivo registrado con una ruta existente dentro del mismo proyecto. Conserva su ID, URI, anclas y revisiones. Si cambió el contenido, registra la revisión actual y vuelve a resolver las anclas. Los archivos permanecen en sus ubicaciones en disco.
+
 ## Búsqueda entre proyectos
 
 tlas_catalogue_search busca archivos registrados por título o ruta entre los proyectos accesibles. Acepta filtros de ámbito y presencia en disco. Devuelve 20 fichas por página con la URI de cada archivo. Pasa offset para avanzar.

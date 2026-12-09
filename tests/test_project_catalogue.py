@@ -253,3 +253,35 @@ def test_create_study_card_with_a_link_back_to_atlas(catalogue, headless, monkey
         "project_id": project["id"], "deck": "Example subject", "front": "One", "back": "Two",
     })
     assert response["state"] == "created" and response["source_ref"] == expected
+
+
+def test_relink_moved_file_from_its_card(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    original = Path(project["shared_path"]) / "sketch.txt"
+    original.write_text("Example line", encoding="utf-8")
+    initial = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/sketch.txt",
+    })["file"]
+    anchor = store.dispatch("atlas_anchor_create", {
+        "file_id": initial["id"], "kind": "text", "selector": {"quote": "Example line"},
+    })["anchor"]
+    original.rename(original.with_name("relocated.txt"))
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?file=" + initial["id"])
+    page.get_by_text("Recuperar archivo movido", exact=True).click()
+    page.locator("#atlas-relink-paths option[value='shared/relocated.txt']").wait_for(state="attached")
+    page.get_by_label("Nueva ruta dentro del proyecto").fill("shared/relocated.txt")
+    page.get_by_role("button", name="Actualizar ubicación").click()
+    page.get_by_text("Ubicación actualizada.", exact=True).wait_for()
+
+    resolved = mcp_call(base, token, "atlas_file_resolve", {"file_id": initial["id"]})["file"]
+    assert resolved["id"] == initial["id"]
+    assert resolved["uri"] == initial["uri"]
+    assert resolved["revision"] == initial["revision"]
+    assert resolved["relative_path"] == "shared/relocated.txt"
+    still_open = mcp_call(base, token, "atlas_anchor_resolve", {"anchor_id": anchor["id"]})
+    assert still_open["open"]["viewable"]
+    assert still_open["open"]["path"] == resolved["path"]

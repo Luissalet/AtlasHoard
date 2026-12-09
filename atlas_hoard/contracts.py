@@ -45,6 +45,8 @@ def catalogue():
          {**PROJECT, "relative_paths": field("array", items=field()), "app": field()}, ["project_id", "relative_paths"], False),
         ("atlas_file_register", "Register a file already saved inside the project. Hashes it; never modifies or copies its contents.",
          {**PROJECT, "relative_path": field(), "app": field(), "title": field(), **RECEIPT}, ["project_id", "relative_path"], False),
+        ("atlas_file_relink", "Point a registered file to an existing path inside its project after a move or rename. Keeps the file ID, URI and anchors, and records the current revision. Does not move the original.",
+         {"file_id": field(), "relative_path": field(), **RECEIPT}, ["file_id", "relative_path"], False),
         ("atlas_file_resolve", "Resolve the live path and refresh its content revision. Missing/changed files are reported honestly; never rewrites them.",
          {"file_id": field()}, ["file_id"], False),
         ("atlas_file_link_source", "Operator-only: register an explicit external file as a read-only live input; records its path and hash without copying it. Changed sources refresh to a new revision.",

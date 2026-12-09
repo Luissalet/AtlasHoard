@@ -138,6 +138,68 @@
     return section;
   }
 
+  function attachFileRelink(view, call, refresh) {
+    const card = document.getElementById?.("file-details");
+    const detail = typeof fileDetails !== "undefined" ? fileDetails : null;
+    const file = detail?.file;
+    if (!card || !file || detail.projectId !== view.project.id || file.exists || !file.relative_path) return;
+    const panel = node("details", undefined, "external-references");
+    panel.lang = tr("es", "en");
+    panel.append(node("summary", tr("Recuperar archivo movido", "Relink moved file")));
+    const form = node("form", undefined, "project-filter");
+    const label = node("label", tr("Nueva ruta dentro del proyecto", "New path within the project"), "wide");
+    const path = node("input");
+    path.required = true;
+    path.placeholder = file.relative_path;
+    const options = node("datalist");
+    options.id = "atlas-relink-paths";
+    path.setAttribute("list", options.id);
+    label.append(path, options);
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const submit = node("button", tr("Actualizar ubicación", "Update location"), "wide");
+    submit.type = "submit";
+    form.append(label, submit);
+    panel.append(form, status);
+    card.querySelector(".file-header").after(panel);
+
+    panel.addEventListener("toggle", async () => {
+      if (!panel.open || options.childElementCount) return;
+      const [area, app] = file.relative_path.split("/");
+      const folder = area === "hoards" ? {area:"hoard", app} : {area:"shared"};
+      try {
+        const {relative_paths} = await call("files_discover", {project_id:view.project.id, ...folder});
+        for (const relative of relative_paths) {
+          const option = node("option");
+          option.value = relative;
+          options.append(option);
+        }
+      } catch {
+        // The new path can still be entered directly.
+      }
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      status.textContent = tr("Actualizando ubicación…", "Updating location…");
+      try {
+        await call("file_relink", {file_id:file.id, relative_path:path.value});
+        if (!panel.isConnected) return;
+        const refreshed = await refresh();
+        if (refreshed) {
+          document.getElementById("file-details-title")?.focus();
+          message(tr("Ubicación actualizada.", "Location updated."));
+        } else {
+          status.textContent = tr("Ubicación actualizada. Vuelve a abrir la ficha para verla.", "Location updated. Reopen the file card to see it.");
+        }
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  }
+
   function snapshot() {
     if (!activePanel?.isConnected || !activeDraft?.open) return null;
     return {form:"file_link_source", mode:"create", project_id:activeProject, fields:{...activeDraft.values}};
@@ -145,6 +207,7 @@
   function create({view, call, copy, refresh}) {
     const project=view.project;
     rememberOpened(view);
+    attachFileRelink(view, call, refresh);
     let draft=drafts.get(project.id);
     if(!draft){draft={values:defaults(project),open:false,saving:false,requestId:null,error:""};drafts.set(project.id,draft);}
     const panel=node("section",undefined,"external-references");panel.setAttribute("aria-label","Referencias externas del proyecto");

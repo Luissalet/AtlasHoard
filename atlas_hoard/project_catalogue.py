@@ -21,6 +21,7 @@ class CatalogueWorkspace(Workspace):
         handlers = {
             "atlas_files_discover": self.discover_files,
             "atlas_files_register_batch": self.register_files,
+            "atlas_file_relink": self.relink_file,
             "atlas_catalogue_search": self.search_catalogue,
             "atlas_family_references": self.family_references,
             "atlas_family_reference_save": self.family_reference_save,
@@ -79,6 +80,30 @@ class CatalogueWorkspace(Workspace):
             except (StoreError, OSError) as exc:
                 errors.append({"relative_path": path, "error": str(exc)})
         return {"ok": True, "files": files, "errors": errors}
+
+    def relink_file(self, args, caller):
+        caller = app_id(caller)
+
+        def relink():
+            file, project = self._file(args.get("file_id"), caller)
+            if file["external_path"]:
+                raise StoreError("this operation relinks files inside a project")
+            path = self._path(project, args.get("relative_path"))
+            relative = path.relative_to(self._folder(project)).as_posix()
+            existing = self.db.execute(
+                "SELECT id FROM files WHERE project_id=? AND relative_path=?",
+                (project["id"], relative),
+            ).fetchone()
+            if existing and existing["id"] != file["id"]:
+                raise StoreError("the new path is already registered as another file", 409)
+            self.db.execute("UPDATE files SET relative_path=? WHERE id=?", (relative, file["id"]))
+            row, _ = self._file(file["id"], caller)
+            updated = self._refresh(row, project)
+            if updated["state"] == "missing":
+                raise StoreError("the file moved while it was being relinked", 409)
+            return {"ok": True, "file": self._file_view(updated, project)}
+
+        return self._mutate("atlas_file_relink", args, caller, relink)
 
     def search_catalogue(self, args, caller):
         query = text(args.get("query", ""), "query")

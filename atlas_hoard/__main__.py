@@ -9,7 +9,7 @@ import threading
 from .hoard_link import family
 from .hoard_link.atomic import write_text_atomic, write_json_atomic
 from .server import make_server
-from .store import Workspace
+from .project_catalogue import CatalogueWorkspace
 
 
 def main():
@@ -25,7 +25,7 @@ def main():
     config = json.loads(config_file.read_text(encoding="utf-8-sig")) if config_file.exists() else {}
     default = Path("E:/Development/IA/HoardStorage") if os.name == "nt" and Path("E:/Development/IA").is_dir() else Path.home() / "HoardStorage"
     root = args.root or Path(config.get("root") or default)
-    store = Workspace(args.data_dir, root)
+    store = CatalogueWorkspace(args.data_dir, root)
     write_json_atomic(config_file, {"root": str(store.root)})
     token_file = args.data_dir / "mcp-token"
     token = token_file.read_text(encoding="utf-8").strip() if token_file.exists() else secrets.token_urlsafe(32)

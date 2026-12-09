@@ -8,6 +8,7 @@ test('external reference UI preserves drafts on error/view changes and follows n
   class Element{
     constructor(tag){this.tag=tag;this.children=[];this.attributes={};this.dataset={};this.listeners={};this.isConnected=false;}
     append(...items){this.children.push(...items);}
+    replaceChildren(...items){this.children=items;}
     setAttribute(key,value){this.attributes[key]=String(value);}
     addEventListener(name,fn){this.listeners[name]=fn;}
     focus(){document.activeElement=this;}

@@ -5,6 +5,10 @@ vivos y carpetas nativas por Hoard, revisiones por hash, referencias externas de
 sólo lectura y resultados derivados reutilizables. Atlas no ejecuta
 transformaciones y no modifica los originales.
 
+## Registro en lote
+
+tlas_files_discover devuelve las rutas relativas sin registrar de la carpeta compartida o nativa elegida. tlas_files_register_batch recibe esas rutas y devuelve los archivos registrados y los errores por archivo. Repetir una ruta conserva el identificador original. Las dos herramientas están disponibles por API y MCP.
+
 ## Anclas multimodales
 
 Un ancla es un identificador estable que apunta a un lugar exacto de una revisión

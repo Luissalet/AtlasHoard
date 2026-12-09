@@ -1,0 +1,92 @@
+"""Cover project catalogue features through the same HTTP and MCP handlers as the UI."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import threading
+
+import pytest
+
+from atlas_hoard.hoard_link import family, fam_related
+from atlas_hoard.project_catalogue import CatalogueWorkspace
+from atlas_hoard.server import make_server
+
+
+@pytest.fixture
+def catalogue(tmp_path, monkeypatch):
+    monkeypatch.setitem(family._state, "enabled", False)
+    monkeypatch.setattr(fam_related, "related", lambda **args: {"ok": True, "apps": []})
+    data = tmp_path / "metadata"
+    store = CatalogueWorkspace(data, tmp_path / "disk")
+    server = make_server(store, "fixture-token")
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    base = f"http://localhost:{server.server_port}"
+    token = data / "test-token"
+    token.write_text("fixture-token", encoding="utf-8")
+    try:
+        yield store, base, token
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+        store.close()
+
+
+def mcp_call(base, token, name, arguments):
+    message = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                          "params": {"name": name, "arguments": arguments}})
+    bridge = Path(__file__).resolve().parents[1] / "mcp_server.py"
+    completed = subprocess.run(
+        [sys.executable, str(bridge)], input=message + "\n", encoding="utf-8", capture_output=True,
+        check=True, timeout=15, env={**os.environ, "ATLAS_URL": base, "ATLAS_TOKEN_FILE": str(token)},
+    )
+    reply = json.loads(completed.stdout)["result"]
+    assert not reply["isError"], reply
+    return json.loads(reply["content"][0]["text"])
+
+
+@pytest.fixture
+def headless():
+    api = pytest.importorskip("playwright.sync_api")
+    with api.sync_playwright() as playwright:
+        options = {"headless": True}
+        if os.environ.get("ATLAS_TEST_CHROMIUM"):
+            options["executable_path"] = os.environ["ATLAS_TEST_CHROMIUM"]
+        elif not Path(playwright.chromium.executable_path).is_file():
+            pytest.skip("Playwright Chromium is not installed")
+        browser = playwright.chromium.launch(**options)
+        try:
+            yield browser
+        finally:
+            browser.close()
+
+
+def test_discover_and_register_files_from_the_folder(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example collection"})["project"]
+    for name in ("alpha.txt", "beta.txt"):
+        (Path(project["shared_path"]) / name).write_text("Example", encoding="utf-8")
+    args = {"project_id": project["id"]}
+    assert mcp_call(base, token, "atlas_files_discover", args)["relative_paths"] == [
+        "shared/alpha.txt", "shared/beta.txt",
+    ]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_role("button", name="Buscar archivos sin registrar").click()
+    page.get_by_role("checkbox", name="shared/alpha.txt", exact=True).check()
+    page.get_by_role("button", name="Registrar seleccionados").click()
+    page.get_by_text("Archivos registrados: 1.", exact=True).wait_for()
+    files = mcp_call(base, token, "atlas_files_search", args)["files"]
+    assert [file["relative_path"] for file in files] == ["shared/alpha.txt"]
+    assert mcp_call(base, token, "atlas_files_discover", args)["relative_paths"] == ["shared/beta.txt"]
+
+    retry = mcp_call(base, token, "atlas_files_register_batch", {
+        **args, "relative_paths": ["shared/alpha.txt", "shared/vanished.txt"],
+    })
+    assert retry["files"][0]["id"] == files[0]["id"]
+    assert [error["relative_path"] for error in retry["errors"]] == ["shared/vanished.txt"]

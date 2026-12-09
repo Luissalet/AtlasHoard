@@ -5,6 +5,123 @@
   let activePanel = null, activeDraft = null, activeProject = null;
   const node = (tag, text, cls) => { const el=document.createElement(tag); if(text!==undefined)el.textContent=text; if(cls)el.className=cls; return el; };
   const defaults = project => ({source_path:"", title:"", app:project.owner});
+  const discoveries = new Map();
+  function fileDiscovery(project, call, refresh) {
+    const english = document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
+    const tr = (es, en) => english ? en : es;
+    const state = discoveries.get(project.id) || {folder:"shared", paths:[], selected:new Set(), status:"", busy:false};
+    discoveries.set(project.id, state);
+    const section = node("section", undefined, "external-references");
+    const heading = node("h3", tr("Registrar archivos de una carpeta", "Register files from a folder"));
+    const label = node("label", tr("Carpeta", "Folder"));
+    const folder = node("select");
+    const addFolder = (value, label) => {
+      const option = node("option", label);
+      option.value = value;
+      folder.append(option);
+    };
+    addFolder("shared", tr("Compartida", "Shared"));
+    for (const app of project.members) addFolder("hoards/" + app, app);
+    folder.value = state.folder;
+    label.append(folder);
+    const scan = node("button", tr("Buscar archivos sin registrar", "Find unregistered files"));
+    scan.type = "button";
+    const add = node("button", tr("Registrar seleccionados", "Register selected files"));
+    add.type = "button";
+    const all = node("button", tr("Seleccionar todos", "Select all"), "quiet");
+    all.type = "button";
+    const actions = node("div", undefined, "reference-actions");
+    actions.append(scan, all, add);
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const list = node("ul", undefined, "reference-list");
+    section.append(heading, label, actions, status, list);
+
+    function show() {
+      status.textContent = state.status;
+      scan.disabled = folder.disabled = state.busy;
+      all.hidden = add.hidden = state.paths.length === 0;
+      all.disabled = state.busy;
+      add.disabled = state.busy || state.selected.size === 0;
+      section.setAttribute("aria-busy", String(state.busy));
+      list.replaceChildren();
+      for (const path of state.paths) {
+        const row = node("li");
+        const item = node("label", undefined, "derived-source");
+        const checkbox = node("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = state.selected.has(path);
+        checkbox.disabled = state.busy;
+        checkbox.addEventListener("change", () => {
+          if (checkbox.checked) state.selected.add(path);
+          else state.selected.delete(path);
+          add.disabled = state.selected.size === 0;
+        });
+        item.append(checkbox, node("span", path));
+        row.append(item);
+        list.append(row);
+      }
+    }
+
+    folder.addEventListener("change", () => {
+      state.folder = folder.value;
+      state.paths = [];
+      state.selected.clear();
+      state.status = "";
+      show();
+    });
+    scan.addEventListener("click", async () => {
+      const shared = state.folder === "shared";
+      const target = shared ? {area:"shared"} : {area:"hoard", app:state.folder.slice(7)};
+      state.busy = true;
+      state.status = tr("Buscando archivos…", "Looking for files…");
+      show();
+      try {
+        const data = await call("files_discover", {project_id:project.id, ...target});
+        state.paths = data.relative_paths;
+        state.selected.clear();
+        state.status = state.paths.length
+          ? tr("Marca los archivos que quieras registrar.", "Select the files to register.")
+          : tr("Todos los archivos de esta carpeta están registrados.", "All files in this folder are registered.");
+      } catch (error) {
+        state.status = error.message;
+      } finally {
+        state.busy = false;
+        show();
+      }
+    });
+    all.addEventListener("click", () => {
+      state.selected = new Set(state.paths);
+      show();
+      add.focus();
+    });
+    add.addEventListener("click", async () => {
+      const app = state.folder === "shared" ? project.owner : state.folder.slice(7);
+      state.busy = true;
+      state.status = tr("Registrando archivos…", "Registering files…");
+      show();
+      try {
+        const result = await call("files_register_batch", {
+          project_id:project.id, app, relative_paths:[...state.selected]
+        });
+        const completed = new Set(result.files.map(file => file.relative_path));
+        state.paths = state.paths.filter(path => !completed.has(path));
+        for (const path of completed) state.selected.delete(path);
+        state.status = tr(`Archivos registrados: ${result.files.length}.`, `Files registered: ${result.files.length}.`);
+        for (const failure of result.errors) state.status += ` ${failure.relative_path}: ${failure.error}`;
+        state.busy = false;
+        if (completed.size && section.isConnected) await refresh();
+      } catch (error) {
+        state.status = error.message;
+      } finally {
+        state.busy = false;
+        show();
+      }
+    });
+    show();
+    return section;
+  }
+
   function snapshot() {
     if (!activePanel?.isConnected || !activeDraft?.open) return null;
     return {form:"file_link_source", mode:"create", project_id:activeProject, fields:{...activeDraft.values}};
@@ -79,7 +196,7 @@
       });
       buttons.append(copyButton,check);item.append(buttons,feedback);list.append(item);
     }
-    panel.append(list);return panel;
+    panel.append(list, fileDiscovery(project, call, refresh));return panel;
   }
   root.atlasExternalReferences={create,snapshot};
 })(typeof globalThis!=="undefined"?globalThis:this);

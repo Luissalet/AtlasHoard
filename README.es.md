@@ -32,6 +32,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 **Archivos**
 - **Registrar archivo** pide una ruta relativa como `shared/portada.png` y un título descriptivo opcional. Registrar una ruta existente conserva su ID y actualiza la revisión. Cada archivo tiene un ID, una URI `hoard://atlas/file/<id>`, una revisión SHA-256 y un tamaño.
 - **Ver detalles** muestra el ID registrado, la URI, la ruta, la aplicación, la revisión y el tamaño; **Copiar referencia** copia la URI; **Actualizar metadatos** lee el original y refresca los metadatos registrados (un archivo ausente conserva su última revisión registrada, indicada como tal). La inspección por hash se limita a 512 MiB por archivo; los archivos mayores pueden seguir usándose en las carpetas del proyecto.
+- **Registrar archivos de una carpeta** detecta archivos sin registrar en una carpeta compartida o nativa. Permite registrar varios de una vez y conserva seleccionados los que requieren reintento.
 - Búsqueda de archivos registrados por título o ruta (todas las palabras, sin distinguir mayúsculas ni acentos), por carpeta compartida o nativa y por presencia. Busca en los metadatos registrados, no en el contenido de los archivos ni en carpetas sin registrar.
 - **Referencias a fuentes externas** (**Añadir referencia externa**): un archivo que debe quedarse en otra carpeta se enlaza como solo lectura; Atlas conserva su ruta absoluta, tamaño y SHA-256 sin copiarlo. **Comprobar** refresca la revisión, **Copiar ruta original** copia la ruta. Las fuentes enlazadas pueden ser entradas de resultados derivados pero nunca salidas. `atlas_file_import` es la copia única explícita para el operador (nunca sobrescribe y necesita un sistema de archivos con enlaces duros). Véase [docs/EXTERNAL-SOURCES.es.md](docs/EXTERNAL-SOURCES.es.md).
 
@@ -74,7 +75,7 @@ La conexión con la familia lee `HOARD_HUB_URL`. Sus eventos usan por defecto el
 
 Herramientas, por grupos:
 - Proyectos: `atlas_projects` (con `query`, `state` y `sphere` opcionales), `atlas_project`, `atlas_project_create`, `atlas_project_update` (fusiona solo los campos que recibe), `atlas_location`, `atlas_context`.
-- Archivos: `atlas_file_register`, `atlas_file_resolve`, `atlas_files_search`, `atlas_file_link_source`, `atlas_file_import`.
+- Archivos: `atlas_file_register`, `atlas_file_resolve`, `atlas_files_search`, `atlas_files_discover`, `atlas_files_register_batch`, `atlas_file_link_source`, `atlas_file_import`.
 - Resultados derivados: `atlas_derived_lookup`, `atlas_derived_publish`, `atlas_derived_results`.
 - Anclas: `atlas_anchor_create`, `atlas_anchor_get`, `atlas_anchor_list`, `atlas_anchor_resolve`, `atlas_anchor_comment`.
 

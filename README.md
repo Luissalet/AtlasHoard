@@ -32,6 +32,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 **Files**
 - **Registrar archivo** takes a relative path such as `shared/cover.png` and an optional descriptive title. Registering an existing path keeps its ID and refreshes the revision. Files get an ID, a `hoard://atlas/file/<id>` URI, a SHA-256 revision and a size.
 - **Ver detalles** shows the registered ID, URI, path, application, revision and size; **Copiar referencia** copies the URI; **Actualizar metadatos** reads the original and refreshes the recorded metadata (a missing file keeps its last recorded revision, labelled). Hash inspection is limited to 512 MiB per file; larger files can still live in the project folders.
+- **Register files from a folder** finds unregistered files in a shared or native folder. Select several to register in one operation. Each file keeps its own result, so files that still need attention remain selected.
 - Search registered files by title or path (all words, ignoring case and accents), by shared or native folder and by presence. This searches registered metadata, not file contents or unregistered folders.
 - **External source references** (**Añadir referencia externa**): a file that must stay in another folder is linked read-only; Atlas records its absolute path, size and SHA-256 without copying it. **Comprobar** refreshes the revision, **Copiar ruta original** copies the path. Linked sources can be inputs of derived results but never outputs. `atlas_file_import` is the explicit one-time copy for the operator (it never overwrites and needs a file system with hard links). See [docs/EXTERNAL-SOURCES.md](docs/EXTERNAL-SOURCES.md).
 
@@ -74,7 +75,7 @@ The family connection reads `HOARD_HUB_URL`. Its events use the Atlas token file
 
 Tools, by group:
 - Projects: `atlas_projects` (optional `query`, `state`, `sphere`), `atlas_project`, `atlas_project_create`, `atlas_project_update` (merges only the fields it receives), `atlas_location`, `atlas_context`.
-- Files: `atlas_file_register`, `atlas_file_resolve`, `atlas_files_search`, `atlas_file_link_source`, `atlas_file_import`.
+- Files: `atlas_file_register`, `atlas_file_resolve`, `atlas_files_search`, `atlas_files_discover`, `atlas_files_register_batch`, `atlas_file_link_source`, `atlas_file_import`.
 - Derived results: `atlas_derived_lookup`, `atlas_derived_publish`, `atlas_derived_results`.
 - Anchors: `atlas_anchor_create`, `atlas_anchor_get`, `atlas_anchor_list`, `atlas_anchor_resolve`, `atlas_anchor_comment`.
 

@@ -115,11 +115,14 @@ def test_the_question_is_built_on_the_server_in_the_project_sphere(app):
     assert [(row["app"], row["name"], row["icon"]) for row in data["apps"]] == [("links", "Links's Hoard", ""), ("talos", "Talos", "")]
 
 
-def test_unknown_or_foreign_uri_asks_nothing(app):
+def test_unknown_or_foreign_uri_is_declined_and_asks_nothing(app):
     for path in (family_related.RELATED_PATH + "?title=Invernadero", related_path("nope"),
                  family_related.RELATED_PATH + "?uri=hoard%3A%2F%2Fpeople%2Fperson%2F1"):
         status, body, _ = http(app["base"], path, app["ui"])
-        assert status == 404 and json.loads(body)["reason"] == "unknown_project"
+        data = json.loads(body)
+        assert status == 200 and (data["ok"], data["reason"], data["detail"]) == (False, "declined", "unknown_project")
+    status, body, _ = http(app["base"], family_related.RELATED_PATH + "?uri=hoard%3A%2F%2Fatlas%2Ffile%2Fnope", app["ui"])
+    assert status == 200 and json.loads(body)["detail"] == "unknown_file"
     assert app["calls"] == []
 
 

@@ -38,3 +38,8 @@ Desde la raíz del repositorio, instala las dependencias de prueba con `python -
 ## Skills para los agentes
 
 El bloque `skills` de `faustus-plugin.json` solicita `shared-project-files`, `revision-aware-media` y `verification-loop`. Si hay skills disponibles junto a los metadatos de Atlas, el puente MCP por stdio las anuncia al conectar y ofrece indicaciones y las herramientas `skills_list`, `skill_read`, `skills_library` y `skills_assign`.
+
+## Enlaces de la familia
+
+- `atlas_hoard/family_links.py`: `answer_get` / `answer_post` / `script` para `GET`/`POST /api/family/open`, `/api/family/open/describe` (detrás de la sesión y del mismo origen) y `/api/family/uri-links.js` (público). La página enlaza `#main` una vez; los datos de la ficha de archivo llevan `data-hoard-links="off"`.
+- Relacionado: un proyecto o archivo desconocido o ajeno responde `declined` (HTTP 200) en vez de 404.

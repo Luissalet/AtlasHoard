@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from . import __version__
 from .contracts import catalogue
 from .store import StoreError
-from . import family_related, open_uri
+from . import family_links, family_related, open_uri
 from .hoard_link import family
 from .hoard_link.copilot import COPILOT_PUBLIC_PATHS
 from .hoard_link.copilot_stdlib import CopilotRelay
@@ -113,12 +113,18 @@ def make_server(store, token, port=0):
                 return self.reply(file.read_bytes(), content_type=mime)
             if path in family_related.PUBLIC_PATHS:
                 return self.reply(family_related.script(), content_type="text/javascript; charset=utf-8")
+            if path in family_links.PUBLIC_PATHS:
+                return self.reply(family_links.script(), content_type="text/javascript; charset=utf-8")
             identity = self.authorized()
             if not identity:
                 return self.reply({"ok": False, "error": "authentication required"}, 401)
             if path in family_related.ROUTES:
                 # «Related across the family»: bounded by the shared package's timeout, so this thread is free soon.
                 status, body = family_related.answer(store, path, urlsplit(self.path).query)
+                return self.reply(body, status)
+            if path in family_links.GET_ROUTES:
+                # «Enlaces de la familia»: resolve or name a family URI (bounded by the shared package's timeouts).
+                status, body = family_links.answer_get(path, urlsplit(self.path).query)
                 return self.reply(body, status)
             if path == open_uri.LOCATE_PATH:
                 # Open by URI: which project holds a file or an anchor (read only).
@@ -138,6 +144,21 @@ def make_server(store, token, port=0):
                 relay.handle(self)
                 self.close_connection = True
                 return None
+            if urlsplit(self.path).path == family_links.OPEN_PATH:
+                # «Enlaces de la familia»: ask the hub to open a family URI in its app's window.
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    length = -1
+                if not 0 < length <= MAX_BODY:
+                    self.close_connection = True
+                    return self.reply({"ok": False, "reason": "bad_request"}, 413 if length > MAX_BODY else 400)
+                try:
+                    payload = json.loads(self.rfile.read(length))
+                except ValueError:
+                    payload = None
+                status, body = family_links.answer_post(payload)
+                return self.reply(body, status)
             if urlsplit(self.path).path != "/api/agent/call":
                 return self.reply({"ok": False, "error": "not found"}, 404)
             try:

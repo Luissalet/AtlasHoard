@@ -199,10 +199,10 @@ def test_file_query_shape():
     assert family_related.file_id_of("hoard://atlas/project/f1") is None
 
 
-def test_unknown_file_asks_nothing(app):
+def test_unknown_file_is_declined_and_asks_nothing(app):
     status, body = http(app["base"], family_related.RELATED_PATH + "?" + urlencode({"uri": "hoard://atlas/file/nope"}),
                         app["ui"])
-    assert status == 404 and body["reason"] == "unknown_file" and app["calls"] == []
+    assert status == 200 and (body["reason"], body["detail"]) == ("declined", "unknown_file") and app["calls"] == []
 
 def test_the_page_opens_the_address_and_keeps_one_element_per_place():
     node = shutil.which("node")

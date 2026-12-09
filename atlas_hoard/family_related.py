@@ -10,7 +10,8 @@ imposed: the project's own sphere (personal, work, freelance...), whatever ``sco
 memory files Atlas items under ``{sphere, project: <atlas project id>}``, and other apps never use an Atlas project id,
 so the sphere alone is the scope that can find anything outside Atlas. A file's card asks with the file's URI: the
 question is the file's title, with its file name and the project's name as the excerpt (never its content), in the
-project's sphere. The answer never waits longer than the shared
+project's sphere. A project or file this caller cannot see (unknown, foreign or another app's URI) is declined on
+purpose (HTTP 200, ``reason: "declined"``): the memory is not asked and the element stays silent. The answer never waits longer than the shared
 package's timeout (``related`` bounds the memory call itself), so a handler thread is held at most that long.
 """
 from __future__ import annotations
@@ -86,20 +87,19 @@ def answer(store, path: str, query_string: str, caller: str = "ui") -> tuple[int
     uri = _first(params, "uri")
     file_id = file_id_of(uri)
     project_id = project_id_of(uri) if uri else (_first(params, "project") or None)
-    empty = {"ok": False, "items": [], "apps": [], "terms": [], "took_ms": 0, "reason": "unknown_project"}
     if file_id:
         try:
             summary = store.file_summary(file_id, caller)
-        except StoreError as exc:
-            return (exc.status if exc.status in (403, 404) else 404), {**empty, "reason": "unknown_file"}
+        except StoreError:
+            return 200, fam_related.declined("unknown_file")
         asked = file_query(summary["file"], summary["project"])
     elif project_id:
         try:
             asked = related_query(store.project_summary(project_id, caller))
-        except StoreError as exc:
-            return (exc.status if exc.status in (403, 404) else 404), empty
+        except StoreError:
+            return 200, fam_related.declined("unknown_project")
     else:
-        return 404, empty
+        return 200, fam_related.declined("unknown_project")
     try:
         limit = int(_first(params, "limit") or fam_related.DEFAULT_LIMIT)
     except ValueError:

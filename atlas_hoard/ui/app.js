@@ -36,7 +36,7 @@ function drawFileDetails(panel, details) {
   panel.replaceChildren();const file=details.file;
   const heading=node("div",undefined,"file-header"),title=node("h3",file.title);title.id="file-details-title";title.tabIndex=-1;
   heading.append(title,button("Cerrar ficha",()=>{if(fileDetails===details){fileDetails=null;panel.hidden=true;panel.replaceChildren();}},"quiet"));
-  const facts=node("dl",undefined,"project-facts");
+  const facts=node("dl",undefined,"project-facts");facts.dataset.hoardLinks="off"; // identifiers and the file's own reference stay copyable text
   for(const[label,value,cls]of [["Identificador",file.id,"path"],["Proyecto",details.projectId,"path"],["Aplicación",appName(file.app)],["Ruta original",file.path,"path"],["Referencia",file.uri,"path"],["Revisión registrada",file.revision,"path"],["Tamaño registrado",`${file.size} bytes`],["Disponibilidad",file.exists?"En su ruta":"No encontrado en disco"]])facts.append(node("dt",label),node("dd",value,cls));
   panel.append(heading,node("p","Metadatos registrados. Abrir esta ficha no recalcula el hash ni abre el archivo.","muted"),facts,
     node("p",file.exists?"Actualizar metadatos lee el original para registrar su SHA-256 y tamaño actuales; no lo modifica ni abre aplicaciones.":"La revisión y el tamaño corresponden al último registro disponible, no al contenido actual de un archivo ausente.","muted"));
@@ -354,6 +354,13 @@ function relatedElement(place,uri) {
   if(kept.uri!==uri){kept.uri=uri;kept.element.setAttribute("uri",uri);}
   return kept.element;
 }
+// «Enlaces de la familia»: a hoard://<app>/<type>/<id> written in a project's goal, a file's card or an anchor's
+// comments becomes a link «app · título» that opens the exact place in its app. The shared script (served by this
+// server at /api/family/uri-links.js; resolve, describe and open go through /api/family/open with the session) watches
+// #main once, so every render (replaceChildren) is linked again; fields, buttons and [data-hoard-links="off"] are left alone.
+function familyLinks() {
+  import("/api/family/uri-links.js").then(module=>{const links=module.hoardLinks||globalThis.hoardLinks;const main=$("#main");if(links&&main)links.enhance(main,{lang:"es"});}).catch(()=>{});
+}
 function familyRelated(project) {
   const block=node("div",undefined,"family-related");block.append(relatedElement("project",`hoard://atlas/project/${encodeURIComponent(project.id)}`));
   return block;
@@ -431,4 +438,5 @@ if (typeof window !== "undefined" && globalThis.atlasCopilotContext) {
   window.addEventListener("hoard:copilot-turn-end", scheduleRefresh);
   window.hoardCopilot = {context: copilotContext, onTurnEnd: scheduleRefresh};
 }
+familyLinks();
 refresh();

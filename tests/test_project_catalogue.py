@@ -192,3 +192,22 @@ def test_publish_atlas_references_without_replacing_existing_cards(catalogue, he
     page.get_by_role("button", name="Publicar referencia").click()
     page.get_by_text("La referencia está en la memoria central.", exact=True).wait_for()
     assert saved[anchor["uri"]]["title"] == "Example place"
+
+
+def test_recently_opened_recovers_a_file_after_returning_to_the_project(catalogue, headless):
+    store, base, _ = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example collection"})["project"]
+    (Path(project["shared_path"]) / "sketch.txt").write_text("Example", encoding="utf-8")
+    store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/sketch.txt",
+    })
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_role("button", name="Ver detalles").click()
+    page.locator("#file-details").get_by_role("heading", name="sketch.txt").wait_for()
+    page.goto(base)
+    page.get_by_text("Abiertos recientemente", exact=True).click()
+    page.get_by_role("link", name="sketch.txt", exact=True).click()
+    page.locator("#file-details").get_by_role("heading", name="sketch.txt").wait_for()

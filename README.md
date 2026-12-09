@@ -29,6 +29,8 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Editar proyecto** changes the name, goal, participants and active or archived state. Atlas sends only changed fields. Drafts survive closing the editor and in-page refreshes. Renaming or archiving keeps paths, file IDs and revisions stable. Removing a participant keeps its folder and files.
 - A sidebar search filters projects by name and goal (all words, ignoring case and accents), state and sphere, without losing open forms.
 
+- **Recently opened** keeps direct links to projects and file cards in the same browser.
+
 **Files**
 - **Registrar archivo** takes a relative path such as `shared/cover.png` and an optional descriptive title. Registering an existing path keeps its ID and refreshes the revision. Files get an ID, a `hoard://atlas/file/<id>` URI, a SHA-256 revision and a size.
 - **Ver detalles** shows the registered ID, URI, path, application, revision and size; **Copiar referencia** copies the URI; **Actualizar metadatos** reads the original and refreshes the recorded metadata (a missing file keeps its last recorded revision, labelled). Hash inspection is limited to 512 MiB per file; larger files can still live in the project folders.

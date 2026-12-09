@@ -128,6 +128,7 @@
   }
   function create({view, call, copy, refresh}) {
     const project=view.project;
+    rememberOpened(view);
     let draft=drafts.get(project.id);
     if(!draft){draft={values:defaults(project),open:false,saving:false,requestId:null,error:""};drafts.set(project.id,draft);}
     const panel=node("section",undefined,"external-references");panel.setAttribute("aria-label","Referencias externas del proyecto");
@@ -442,6 +443,59 @@
     more.addEventListener("click", () => search(false));
   }
 
+
+  const RECENT_KEY = "atlas.recent-items";
+  let recentItems = [], recentList, recentPanel;
+
+  function showRecentItems() {
+    if (!recentList) return;
+    recentPanel.hidden = recentItems.length === 0;
+    recentList.replaceChildren();
+    for (const item of recentItems) {
+      const row = node("li"), link = node("a", item.title);
+      link.href = item.url;
+      row.append(link);
+      recentList.append(row);
+    }
+  }
+
+  function installRecentItems() {
+    const marker = document.getElementById("project-filter-status");
+    if (!marker) return;
+    try {
+      recentItems = JSON.parse(localStorage.getItem(RECENT_KEY)) || [];
+    } catch {
+      recentItems = [];
+    }
+    const english = document.documentElement.lang.startsWith("en") || navigator.language.startsWith("en");
+    recentPanel = node("details", undefined, "external-references");
+    recentList = node("ul", undefined, "reference-list");
+    recentPanel.append(node("summary", english ? "Recently opened" : "Abiertos recientemente"), recentList);
+    marker.after(recentPanel);
+    showRecentItems();
+  }
+
+  function rememberOpened(view) {
+    if (!recentPanel) return;
+    const project = view.project;
+    const opened = [{url:"/?project=" + encodeURIComponent(project.id), title:project.name}];
+    if (typeof fileDetails !== "undefined" && fileDetails?.projectId === project.id) {
+      const file = fileDetails.file;
+      opened.unshift({url:"/?file=" + encodeURIComponent(file.id), title:file.title});
+    }
+    const next = opened.concat(recentItems.filter(item => !opened.some(open => open.url === item.url))).slice(0, 8);
+    if (next.length === recentItems.length && next.every((item, index) =>
+      item.url === recentItems[index].url && item.title === recentItems[index].title)) return;
+    recentItems = next;
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(recentItems));
+    } catch {
+      // The session still retains recently opened items.
+    }
+    showRecentItems();
+  }
+
+  document.addEventListener?.("DOMContentLoaded", installRecentItems);
   document.addEventListener?.("DOMContentLoaded", installCatalogueSearch);
   root.atlasExternalReferences={create,snapshot};
 })(typeof globalThis!=="undefined"?globalThis:this);

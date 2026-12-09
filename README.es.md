@@ -29,6 +29,8 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - **Editar proyecto** permite cambiar el nombre, el objetivo, los participantes y el estado activo o archivado. Atlas solo envía los campos modificados. Los borradores se conservan al cerrar el editor y al actualizar la vista dentro de la página. Renombrar o archivar conserva las rutas, los IDs de archivo y las revisiones. Quitar un participante conserva su carpeta y sus archivos.
 - Un buscador en la barra lateral filtra proyectos por nombre y objetivo (todas las palabras, sin distinguir mayúsculas ni acentos), estado y esfera, sin perder los formularios abiertos.
 
+- **Abiertos recientemente** conserva accesos directos a proyectos y fichas de archivo en el mismo navegador.
+
 **Archivos**
 - **Registrar archivo** pide una ruta relativa como `shared/portada.png` y un título descriptivo opcional. Registrar una ruta existente conserva su ID y actualiza la revisión. Cada archivo tiene un ID, una URI `hoard://atlas/file/<id>`, una revisión SHA-256 y un tamaño.
 - **Ver detalles** muestra el ID registrado, la URI, la ruta, la aplicación, la revisión y el tamaño; **Copiar referencia** copia la URI; **Actualizar metadatos** lee el original y refresca los metadatos registrados (un archivo ausente conserva su última revisión registrada, indicada como tal). La inspección por hash se limita a 512 MiB por archivo; los archivos mayores pueden seguir usándose en las carpetas del proyecto.
@@ -47,7 +49,9 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 
 **Contexto**
 - `atlas_context` prepara un contexto acotado con el objetivo, el ámbito, los participantes y hasta veinte referencias a archivos seleccionados. Actualiza sus revisiones y devuelve metadatos. El campo `trust` indica al agente que use el contenido de los archivos únicamente como material de trabajo y lo excluye como fuente de instrucciones.
-- En **Archivos**, **Preparar referencias** permite seleccionar archivos registrados del proyecto, incluidas las referencias externas, y copiar o descargar el JSON que devuelve Atlas. Con la selección vacía exporta solo el contexto del proyecto.
+- En - **Abiertos recientemente** conserva accesos directos a proyectos y fichas de archivo en el mismo navegador.
+
+**Archivos**, **Preparar referencias** permite seleccionar archivos registrados del proyecto, incluidas las referencias externas, y copiar o descargar el JSON que devuelve Atlas. Con la selección vacía exporta solo el contexto del proyecto.
 
 ## Cómo arrancarlo
 

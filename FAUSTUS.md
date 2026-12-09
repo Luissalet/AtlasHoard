@@ -13,6 +13,8 @@ transformaciones y no modifica los originales.
 
 tlas_catalogue_search busca archivos registrados por título o ruta entre los proyectos accesibles. Acepta filtros de ámbito y presencia en disco. Devuelve 20 fichas por página con la URI de cada archivo. Pasa offset para avanzar.
 
+La lista **Abiertos recientemente** conserva las direcciones de proyectos y fichas de archivo en el navegador.
+
 ## Anclas multimodales
 
 Un ancla es un identificador estable que apunta a un lugar exacto de una revisión

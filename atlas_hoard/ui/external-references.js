@@ -282,6 +282,91 @@
   }
 
 
+  function familyAddress(reference) {
+    return reference.uri + (reference.locator ? "#" + encodeURIComponent(reference.locator) : "");
+  }
+
+  function familyLookup(projectId, call, saved) {
+    const section = node("section");
+    const form = node("form", undefined, "project-filter");
+    const label = node("label", tr("Buscar en la familia", "Search across the family"), "wide");
+    const term = node("input");
+    term.type = "search";
+    term.required = true;
+    term.maxLength = 200;
+    label.append(term);
+    const submit = node("button", tr("Buscar en la memoria", "Search central memory"), "wide");
+    submit.type = "submit";
+    form.append(label, submit);
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const list = node("ul", undefined, "reference-list");
+    const more = node("button", tr("Ver más resultados", "Show more results"), "quiet");
+    more.type = "button";
+    more.hidden = true;
+    section.append(form, status, list, more);
+
+    let query, offset;
+    async function search(start) {
+      if (start) {
+        query = term.value.trim();
+        offset = 0;
+        list.replaceChildren();
+        more.hidden = true;
+      }
+      if (!query) return;
+      submit.disabled = more.disabled = true;
+      list.setAttribute("aria-busy", "true");
+      status.textContent = tr("Buscando en la memoria…", "Searching central memory…");
+      try {
+        const response = await call("family_search", {project_id:projectId, query, offset});
+        if (response.state === "unavailable") {
+          status.textContent = tr("La memoria central no ha podido contestar.", "Central memory could not answer.");
+          return;
+        }
+        for (const item of response.items) {
+          const row = node("li"), address = familyAddress(item);
+          const link = node("a", item.title);
+          link.href = address;
+          row.append(link, node("p", item.app, "muted"));
+          if (item.snippet) row.append(node("p", item.snippet, "muted"));
+          const save = node("button", tr("Guardar en el proyecto", "Save to project"), "quiet");
+          save.type = "button";
+          save.addEventListener("click", async () => {
+            save.disabled = true;
+            try {
+              await call("family_reference_save", {project_id:projectId, uri:address, title:item.title});
+              save.textContent = tr("Guardado", "Saved");
+              await saved(tr("Enlace guardado desde la búsqueda.", "Link saved from search."));
+            } catch (error) {
+              status.textContent = error.message;
+              save.disabled = false;
+            }
+          });
+          row.append(save);
+          list.append(row);
+        }
+        status.textContent = response.state === "cached"
+          ? tr("La memoria ha devuelto los últimos resultados disponibles.", "Central memory returned the last available results.")
+          : list.childElementCount ? "" : tr("No hay resultados para esta búsqueda.", "No results match this search.");
+        offset = response.next_offset;
+        more.hidden = offset === null;
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        list.removeAttribute("aria-busy");
+        submit.disabled = more.disabled = false;
+      }
+    }
+
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      search(true);
+    });
+    more.addEventListener("click", () => search(false));
+    return section;
+  }
+
   function familyReferences(project, call) {
     const project_id = project.id;
     const details = node("details", undefined, "external-references");
@@ -308,7 +393,7 @@
     retry.type = "button";
     retry.hidden = true;
     const list = node("ul", undefined, "reference-list");
-    details.append(form, status, retry, list);
+    details.append(familyLookup(project_id, call, load), form, status, retry, list);
 
     async function load(message) {
       status.textContent = tr("Cargando enlaces…", "Loading links…");
@@ -318,7 +403,7 @@
         const {references} = await call("family_references", {project_id});
         list.replaceChildren();
         for (const reference of references) {
-          const address = reference.uri + (reference.locator ? "#" + encodeURIComponent(reference.locator) : "");
+          const address = familyAddress(reference);
           const row = node("li");
           const link = node("a", reference.title || address);
           link.href = address;

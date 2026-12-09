@@ -24,6 +24,8 @@ def catalogue():
         ("atlas_files_search", "Find registered files in one project by title/path words, ignoring case and accents. Filter folder and current file presence. Reads metadata, never file contents or unregistered folders; does not refresh hashes.",
          {**PROJECT, "query": field(maxLength=200), "area": field(description="all (default), shared, or a project member's application ID for its native folder"),
           "availability": field(enum=["all", "present", "missing"]), "limit": field("integer", minimum=1, maximum=200), "offset": field("integer", minimum=0)}, ["project_id"], True),
+        ("atlas_family_search", "Search central memory in the project's sphere. Returns titles, snippets and exact family addresses. Pass the returned next_offset to continue.",
+         {**PROJECT, "query": field(), "offset": field("integer", minimum=0)}, ["project_id", "query"], True),
         ("atlas_family_references", "List family element addresses saved on a project, including title and exact locator.",
          PROJECT, ["project_id"], True),
         ("atlas_family_reference_save", "Save or rename a family element reference in a project. Repeat the same address to reuse the existing reference. Include its fragment for an exact locator.",

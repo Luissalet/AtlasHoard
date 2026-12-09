@@ -24,6 +24,7 @@ class CatalogueWorkspace(Workspace):
             "atlas_file_relink": self.relink_file,
             "atlas_catalogue_search": self.search_catalogue,
             "atlas_family_references": self.family_references,
+            "atlas_family_search": self.family_search,
             "atlas_family_reference_save": self.family_reference_save,
             "atlas_family_reference_remove": self.family_reference_remove,
             "atlas_memory_status": self.memory_status,
@@ -140,6 +141,33 @@ class CatalogueWorkspace(Workspace):
                             })
                     total += 1
         return {"ok": True, "files": results, "total": total, "has_more": offset + limit < total}
+
+    def family_search(self, args, caller):
+        with self._lock:
+            project = self._project(args.get("project_id"), app_id(caller))
+            scope = {"sphere": project["sphere"]}
+        offset = args.get("offset", 0)
+        query = text(args.get("query"), "query", required=True)
+        response = fam_know.recall(
+            query, scope=scope, offset=offset, limit=12, granularity="passage",
+            per_document=1, timeout_s=5,
+        )
+        if not response["ok"]:
+            return {"ok": True, "state": "unavailable", "items": [], "next_offset": None}
+        result = response["result"]
+        hits, items = result.get("hits", []), []
+        for hit in hits:
+            address = fam_open.parse(hit.get("uri"))
+            if address and address["id"]:
+                items.append({
+                    "uri": address["uri"], "app": address["app"],
+                    "locator": hit.get("locator") or address["locator"],
+                    "title": (hit.get("title") or address["uri"])[:200],
+                    "snippet": (hit.get("snippet") or "")[:320],
+                })
+        next_offset = offset + len(hits) if hits and result.get("has_more") else None
+        return {"ok": True, "state": "cached" if response.get("cached") else "ready",
+                "items": items, "next_offset": next_offset}
 
     def family_references(self, args, caller):
         with self._lock:

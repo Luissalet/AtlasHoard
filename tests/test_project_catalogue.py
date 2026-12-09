@@ -285,3 +285,45 @@ def test_relink_moved_file_from_its_card(catalogue, headless):
     still_open = mcp_call(base, token, "atlas_anchor_resolve", {"anchor_id": anchor["id"]})
     assert still_open["open"]["viewable"]
     assert still_open["open"]["path"] == resolved["path"]
+
+
+def test_find_a_family_item_and_save_its_exact_address(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_know, fam_open
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory", "sphere": "work"})["project"]
+    args = {"project_id": project["id"]}
+    recalled, opened = [], []
+
+    def recall(query, **options):
+        recalled.append((query, options["scope"]))
+        return {"ok": True, "result": {"hits": [{
+            "uri": "hoard://example/note/design", "title": "Example design",
+            "locator": "section:overview", "snippet": "An invented reference for the catalogue.",
+        }]}}
+
+    monkeypatch.setattr(fam_know, "recall", recall)
+    monkeypatch.setattr(fam_open, "open_target", lambda *args, **kwargs: {
+        "ok": True, "url": base, "action": "open", "app": "example", "app_name": "Example", "exact": True,
+    })
+    monkeypatch.setattr(fam_open, "open_in_app", lambda uri, locator, **kwargs: (
+        opened.append((uri, locator)) or {"ok": True, "opened": True, "status": 200}
+    ))
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_text("Enlaces guardados de la familia", exact=True).click()
+    page.get_by_label("Buscar en la familia").fill("design")
+    page.get_by_role("button", name="Buscar en la memoria").click()
+    page.get_by_text("An invented reference for the catalogue.", exact=True).wait_for()
+    with page.expect_response(lambda response: response.request.method == "POST"
+                              and response.url.endswith("/api/family/open")):
+        page.get_by_role("link", name="Example design").click()
+    page.get_by_role("button", name="Guardar en el proyecto").click()
+    page.get_by_text("Enlace guardado desde la búsqueda.", exact=True).wait_for()
+
+    expected = {"uri": "hoard://example/note/design", "locator": "section:overview", "title": "Example design"}
+    assert mcp_call(base, token, "atlas_family_references", args)["references"] == [expected]
+    assert mcp_call(base, token, "atlas_family_search", {**args, "query": "design"})["items"][0]["locator"] == expected["locator"]
+    assert recalled == [("design", {"sphere": "work"})] * 2
+    assert opened == [(expected["uri"], expected["locator"])]

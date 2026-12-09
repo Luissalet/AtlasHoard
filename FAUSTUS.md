@@ -7,15 +7,15 @@ transformaciones y no modifica los originales.
 
 ## Registro en lote
 
-tlas_files_discover devuelve las rutas relativas sin registrar de la carpeta compartida o nativa elegida. tlas_files_register_batch recibe esas rutas y devuelve los archivos registrados y los errores por archivo. Repetir una ruta conserva el identificador original. Las dos herramientas están disponibles por API y MCP.
+`atlas_files_discover` devuelve las rutas relativas sin registrar de la carpeta compartida o nativa elegida. `atlas_files_register_batch` recibe esas rutas y devuelve los archivos registrados y los errores por archivo. Repetir una ruta conserva el identificador original. Las dos herramientas están disponibles por API y MCP.
 
 ## Recuperar archivos movidos
 
-tlas_file_relink reasocia un archivo registrado con una ruta existente dentro del mismo proyecto. Conserva su ID, URI, anclas y revisiones. Si cambió el contenido, registra la revisión actual y vuelve a resolver las anclas. Los archivos permanecen en sus ubicaciones en disco.
+`atlas_file_relink` reasocia un archivo registrado con una ruta existente dentro del mismo proyecto. Conserva su ID, URI, anclas y revisiones. Si cambió el contenido, registra la revisión actual y vuelve a resolver las anclas. Los archivos permanecen en sus ubicaciones en disco.
 
 ## Búsqueda entre proyectos
 
-tlas_catalogue_search busca archivos registrados por título o ruta entre los proyectos accesibles. Acepta filtros de ámbito y presencia en disco. Devuelve 20 fichas por página con la URI de cada archivo. Pasa offset para avanzar.
+`atlas_catalogue_search` busca archivos registrados por título o ruta entre los proyectos accesibles. Acepta filtros de ámbito y presencia en disco. Devuelve 20 fichas por página con la URI de cada archivo. Pasa `offset` para avanzar. En el resultado se puede copiar la URI o abrir su ficha.
 
 La lista **Abiertos recientemente** conserva las direcciones de proyectos y fichas de archivo en el navegador.
 
@@ -55,15 +55,17 @@ El bloque `skills` de `faustus-plugin.json` solicita `shared-project-files`, `re
 
 ## Memoria central
 
-tlas_memory_status consulta una referencia por su URI de Atlas. tlas_memory_publish publica el título, la dirección y el ámbito de un proyecto o, con ile_id, de un archivo registrado. Si ya hay ficha, conserva la entrada existente. Si la escritura se queda en la cola del cliente, devuelve el estado pending.
+`atlas_memory_status` consulta una referencia por su URI de Atlas. `atlas_memory_publish` publica el título, la dirección y el ámbito de un proyecto, de un archivo registrado con `file_id` o de un ancla con `anchor_id`. Si ya hay ficha, conserva la entrada existente. Si la escritura se queda en la cola del cliente, devuelve el estado `pending`.
 
 ## Tarjetas de estudio
 
-tlas_study_card_create toma una asignatura, una pregunta y una respuesta. Crea la tarjeta en Hypatia con la dirección de origen del proyecto, archivo o ancla indicados. Desde la interfaz se puede elegir el proyecto o un archivo registrado.
+`atlas_study_card_create` toma una asignatura, una pregunta y una respuesta. Crea la tarjeta en Hypatia con la dirección de origen del proyecto, archivo o ancla indicados. Desde la interfaz se puede elegir el proyecto o un archivo registrado.
 
 ## Enlaces de la familia
 
-tlas_family_reference_save asocia una dirección de familia al proyecto y conserva su fragmento. tlas_family_references lista los enlaces y tlas_family_reference_remove quita una referencia guardada. La interfaz abre el destino con el enlace común de la familia.
+`atlas_family_search` busca en la memoria central en el ámbito del proyecto. Devuelve dirección, localizador, título y extracto. Si hay más resultados, usa `next_offset` para avanzar. En el navegador cada resultado se puede abrir o guardar en el proyecto.
+
+`atlas_family_reference_save` asocia una dirección de familia al proyecto y conserva su fragmento. `atlas_family_references` lista los enlaces y `atlas_family_reference_remove` quita una referencia guardada. La interfaz abre el destino con el enlace común de la familia.
 
 - `atlas_hoard/family_links.py`: `answer_get` / `answer_post` / `script` para `GET`/`POST /api/family/open`, `/api/family/open/describe` (detrás de la sesión y del mismo origen) y `/api/family/uri-links.js` (público). La página enlaza `#main` una vez; los datos de la ficha de archivo llevan `data-hoard-links="off"`.
 - Relacionado: un proyecto o archivo desconocido o ajeno responde `declined` (HTTP 200) en vez de 404.

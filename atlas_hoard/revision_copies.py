@@ -9,7 +9,7 @@ from tempfile import NamedTemporaryFile
 from .store import StoreError
 
 
-def copy_verified(source, target, revision, size):
+def copy_verified(source, target, revision, size, *, capture=None):
     hasher = hashlib.sha256()
     remaining = size
     while remaining:
@@ -17,7 +17,12 @@ def copy_verified(source, target, revision, size):
         if not chunk:
             return False
         hasher.update(chunk)
-        target.write(chunk)
+        if capture is None:
+            target.write(chunk)
+        elif capture:
+            sample = chunk[:capture]
+            target.write(sample)
+            capture -= len(sample)
         remaining -= len(chunk)
     return not source.read(1) and revision == "sha256:" + hasher.hexdigest()
 

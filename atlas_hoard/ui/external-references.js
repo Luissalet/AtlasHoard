@@ -553,12 +553,73 @@
     return details;
   }
 
+  function revisionComparison(file, selected, history, call) {
+    const details = node("details");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const form = node("form", undefined, "project-filter");
+    const label = node("label", tr("Comparar con", "Compare with"), "wide");
+    const other = node("select");
+    other.setAttribute("aria-label", tr("Comparar con", "Compare with"));
+    label.append(other);
+    for (const entry of history.filter(entry => entry.seq !== selected.seq)) {
+      const option = node("option", tr(`Revisión ${entry.seq}`, `Revision ${entry.seq}`));
+      option.value = String(entry.seq);
+      other.append(option);
+    }
+    const compare = node("button", tr("Ver cambios", "Show changes"), "wide");
+    compare.type = "submit";
+    form.append(label, compare);
+    const output = node("div", undefined, "table-wrap");
+    const changes = node("pre");
+    changes.setAttribute("aria-label", tr("Cambios de texto", "Text changes"));
+    output.setAttribute("data-hoard-links", "off");
+    output.hidden = true;
+    output.append(changes);
+    details.append(node("summary", tr("Comparar revisiones", "Compare revisions")), form, status, output);
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      other.disabled = compare.disabled = true;
+      status.textContent = tr("Comparando revisiones…", "Comparing revisions…");
+      output.hidden = true;
+      const [before, after] = [selected.seq, Number(other.value)].sort((a, b) => a - b);
+      const unavailable = tr("No se pudieron leer las dos revisiones como texto.",
+                             "Could not read both revisions as text.");
+      try {
+        const response = await call("file_revision_compare", {file_id:file.id, before:String(before), after:String(after)});
+        if (response.state !== "ready") {
+          status.textContent = response.state === "revision_unavailable"
+            ? tr("Los bytes de una de las revisiones ya no están disponibles.",
+                 "The bytes for one revision are no longer available.") : unavailable;
+          return;
+        }
+        changes.textContent = response.lines.join("\n");
+        output.hidden = !response.lines.length;
+        output.tabIndex = 0;
+        if (response.truncated) {
+          status.textContent = response.lines.length
+            ? tr("Comparación parcial del comienzo de los archivos.", "Comparing the beginning of each file.")
+            : tr("La muestra inicial no tiene cambios.", "No changes in the first part of the files.");
+        } else {
+          status.textContent = response.lines.length ? "" : tr("No hay cambios de texto.", "No text changes.");
+        }
+      } catch {
+        status.textContent = unavailable;
+      } finally {
+        other.disabled = compare.disabled = false;
+      }
+    });
+    return details;
+  }
+
   function fileRevisions(file, call) {
     const details = node("details", undefined, "external-references");
     details.lang = tr("es", "en");
     const fields = node("div", undefined, "project-filter");
     const label = node("label", tr("Revisión", "Revision"), "wide");
     const select = node("select");
+    select.setAttribute("aria-label", tr("Revisión", "Revision"));
     label.append(select);
     fields.append(label);
     const status = node("p", undefined, "reference-feedback");
@@ -621,6 +682,9 @@
           }
         }
         content.append(actions);
+        if (selected && response.history.length > 1) {
+          content.append(revisionComparison(file, selected, response.history, call));
+        }
         for (const receipt of response.datasets) {
           content.append(handoffLink(receipt, tr("Abrir conjunto de esta revisión", "Open dataset from this revision")));
         }

@@ -4,6 +4,7 @@ from pathlib import Path
 import base64
 import codecs
 import csv
+from difflib import unified_diff
 import hashlib
 import io
 import json
@@ -13,7 +14,7 @@ from urllib.parse import urlencode
 from .file_handoffs import FileHandoffs
 from .hoard_link import fam_know, fam_open, family
 from .outgoing_deliveries import OutgoingDeliveries
-from .revision_copies import RevisionCopies
+from .revision_copies import RevisionCopies, copy_verified
 from .store import MAX_FILE_BYTES, StoreError, Workspace, app_id, canonical, search_text, text
 
 
@@ -74,6 +75,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
             "atlas_file_download": self.file_download,
             "atlas_file_revision": self.file_revision,
             "atlas_file_revision_keep": self.file_revision_keep,
+            "atlas_file_revision_compare": self.file_revision_compare,
             "atlas_file_lineage": self.file_lineage,
             "atlas_file_lineage_publish": self.file_lineage_publish,
             "atlas_catalogue_search": self.search_catalogue,
@@ -311,8 +313,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
             return {"ok": True, "state": "missing"}
         return self._file_excerpt(Path(source["path"]), 8192)
 
-    @staticmethod
-    def _file_excerpt(path, limit):
+    def _file_excerpt(self, path, limit):
         try:
             with path.open("rb") as stream:
                 raw = stream.read(limit + 1)
@@ -320,6 +321,10 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
             return {"ok": True, "state": "missing"}
         except OSError:
             return {"ok": True, "state": "unavailable"}
+        return self._decode_excerpt(raw, limit)
+
+    @staticmethod
+    def _decode_excerpt(raw, limit):
         truncated = len(raw) > limit
         encoding = "utf-16" if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "utf-8-sig"
         try:
@@ -329,6 +334,54 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, RevisionCopies, Works
         if "\x00" in preview:
             return {"ok": True, "state": "unsupported"}
         return {"ok": True, "state": "ready", "text": preview, "truncated": truncated}
+
+    def _revision_text_sample(self, file_id, caller, entry, current):
+        limit = 32768
+        revision = entry["revision"]
+        unavailable = {"ok": True, "state": "revision_unavailable"}
+        try:
+            path, _, kept = self.download_source(file_id, caller, revision)
+            if revision != current and not kept:
+                return unavailable
+            with path.open("rb") as source:
+                if kept:
+                    raw = source.read(limit + 1)
+                else:
+                    sample = io.BytesIO()
+                    if not copy_verified(source, sample, revision, entry["size"], capture=limit + 1):
+                        return unavailable
+                    raw = sample.getvalue()
+        except StoreError as exc:
+            if exc.status != 404:
+                raise
+            return unavailable
+        except FileNotFoundError:
+            return unavailable
+        except OSError:
+            return {"ok": True, "state": "unavailable"}
+        return self._decode_excerpt(raw, limit)
+
+    def file_revision_compare(self, args, caller):
+        file_id = args.get("file_id")
+        live = self.file_revision({"file_id": file_id}, caller)
+        entries, samples = [], []
+        for key in ("before", "after"):
+            requested = str(args[key])
+            revision = next((entry for entry in live["history"]
+                             if requested in (str(entry["seq"]), entry["revision"])), None)
+            if revision is None:
+                return {"ok": True, "state": "revision_unavailable", "side": key}
+            sample = self._revision_text_sample(file_id, caller, revision, live["current"])
+            if sample["state"] != "ready":
+                return {**sample, "side": key}
+            entries.append(revision)
+            samples.append(sample)
+        before, after = entries
+        old, new = samples
+        lines = list(unified_diff(old["text"].splitlines(), new["text"].splitlines(),
+                                  fromfile=f"r{before['seq']}", tofile=f"r{after['seq']}", n=2, lineterm=""))
+        return {"ok": True, "state": "ready", "before": before["revision"], "after": after["revision"],
+                "lines": lines, "truncated": old["truncated"] or new["truncated"]}
 
     def file_table_preview(self, args, caller):
         with self._lock:

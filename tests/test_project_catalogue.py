@@ -1323,10 +1323,39 @@ def test_a_revision_link_opens_the_exact_historical_view(catalogue, headless):
     panel = summary.locator("..")
     link = panel.get_by_role("link", name="report.txt", exact=True)
     link.wait_for()
-    assert panel.get_by_label("Revision").input_value() == "1"
+    assert panel.get_by_role("combobox", name="Revision", exact=True).input_value() == "1"
     assert link.get_attribute("href") == "/?file=" + output["id"]
     panel.get_by_text("The bytes for this revision are no longer available in Atlas.", exact=True).wait_for()
     panel.get_by_role("button", name="Copy revision link").click()
     panel.get_by_text("Address copied.", exact=True).wait_for()
     assert page.evaluate("navigator.clipboard.readText()") == address
+    page.close()
+
+
+def test_compare_a_kept_text_revision_with_the_current_file(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.txt"
+    path.write_bytes(b"synthetic sample\nold value\nsame line\n")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.txt",
+    })["file"]
+    store.dispatch("atlas_file_revision_keep", {"file_id": file["id"], "revision": file["revision"]})
+    path.write_bytes(b"synthetic sample\nnew value\nsame line\n")
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.goto(base + "/?file=" + file["id"])
+    page.get_by_text("Revisions and their outputs", exact=True).click()
+    panel = page.get_by_text("Compare revisions", exact=True)
+    panel.click()
+    panel.locator("..").get_by_role("button", name="Show changes").click()
+    changes = panel.locator("..").get_by_label("Text changes", exact=True)
+    changes.wait_for()
+    rendered = changes.text_content()
+    assert "-old value" in rendered and "+new value" in rendered
+
+    result = mcp_call(base, token, "atlas_file_revision_compare", {"file_id": file["id"], "before": "1", "after": "2"})
+    assert result["state"] == "ready" and not result["truncated"]
+    assert rendered == "\n".join(result["lines"])
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()

@@ -13,6 +13,10 @@ class ReferenceSets:
         self.db.execute("""CREATE TABLE IF NOT EXISTS reference_sets (
             id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
             name TEXT NOT NULL, files TEXT NOT NULL, created REAL NOT NULL)""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS reference_set_deliveries (
+            set_id TEXT NOT NULL REFERENCES reference_sets(id) ON DELETE CASCADE,
+            request_id TEXT NOT NULL REFERENCES outgoing_deliveries(request_id),
+            PRIMARY KEY (set_id, request_id))""")
 
     @staticmethod
     def _reference_set(row):

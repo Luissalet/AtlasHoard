@@ -1701,6 +1701,85 @@
     return group;
   }
 
+  function referenceSetStudy(projectId, saved, call) {
+    const details = node("details");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const deliveries = node("ul", undefined, "reference-list");
+    const form = node("form", undefined, "project-filter");
+    const label = node("label", tr("Cuaderno de destino", "Destination notebook"), "wide");
+    const notebook = node("select");
+    const submit = node("button", tr("Enviar a Hypatia", "Send to Hypatia"), "wide");
+    submit.type = "submit";
+    label.append(notebook);
+    form.append(label, submit);
+    form.hidden = true;
+    details.append(node("summary", tr("Enviar pasajes del conjunto", "Send set passages")), status, deliveries, form);
+    const args = {project_id:projectId, id:saved.id};
+    let destinations = [], loading = false;
+
+    async function read() {
+      const result = await call("reference_set_study_passages", args);
+      deliveries.replaceChildren(...result.deliveries.map(item => outgoingDeliveryRow(item, call, status, async () => {
+        await read();
+        status.textContent = "";
+      })));
+      return result.passage_count;
+    }
+
+    details.addEventListener("toggle", async () => {
+      if (!details.open || loading) return;
+      loading = true;
+      form.hidden = true;
+      status.textContent = tr("Consultando pasajes del conjunto…", "Looking up set passages…");
+      try {
+        const count = await read();
+        if (!count) {
+          status.textContent = tr("El conjunto no tiene pasajes anclados en sus revisiones.", "The saved revisions have no anchored passages.");
+          return;
+        }
+        const catalogue = await call("study_notebooks", {});
+        if (catalogue.status !== "available" || !catalogue.notebooks.length) {
+          status.textContent = catalogue.status === "available"
+            ? tr("Hypatia aún no tiene cuadernos.", "Hypatia has no notebooks yet.")
+            : tr("No se pudieron leer los cuadernos de Hypatia.", "Could not read the Hypatia notebooks.");
+          return;
+        }
+        destinations = catalogue.notebooks;
+        notebook.replaceChildren(...destinations.map((destination, index) => {
+          const option = node("option", destination.title);
+          option.value = String(index);
+          return option;
+        }));
+        status.textContent = tr(`Pasajes anclados del conjunto (${count})`, `Anchored set passages (${count})`);
+        form.hidden = false;
+      } catch {
+        status.textContent = tr("No se pudieron preparar los pasajes.", "Could not prepare the passages.");
+      } finally {
+        loading = false;
+      }
+    });
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const destination = destinations[Number(notebook.value)];
+      submit.disabled = true;
+      status.textContent = tr("Enviando pasajes…", "Sending passages…");
+      const unavailable = tr("Hypatia no ha confirmado el envío.", "Hypatia did not confirm the handoff.");
+      try {
+        const receipt = await call("reference_set_study_send", {...args, notebook:destination.ref, title:destination.title});
+        await read();
+        status.textContent = receipt.status === "done"
+          ? tr("Pasajes del conjunto enviados.", "Set passages sent.") : unavailable;
+      } catch {
+        status.textContent = unavailable;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    return details;
+  }
+
   function attachReferenceSets(panel, projectId, call) {
     const section = node("section");
     section.lang = tr("es", "en");
@@ -1866,7 +1945,7 @@
           rename.disabled = false;
         }
       });
-      details.append(files, actions, comparison, retention, editor);
+      details.append(files, actions, comparison, retention, editor, referenceSetStudy(projectId, saved, call));
       row.append(details);
       return row;
     }

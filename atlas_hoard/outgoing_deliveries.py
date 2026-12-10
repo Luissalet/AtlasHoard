@@ -57,7 +57,7 @@ class OutgoingDeliveries:
             _, project = self._file(row["file_id"], app_id(caller))
         return self._advance_delivery(row, project, recheck=True)
 
-    def _send_file_handoff(self, file, project, operation, origin, payload, flow_id, title):
+    def _send_file_handoff(self, file, project, operation, origin, payload, flow_id, title, *, set_id=None):
         app = HANDOFF_APPS[operation]
         envelope = {
             "v": 1, "origin": origin, "scope": {"sphere": project["sphere"], "project": project["id"]},
@@ -78,6 +78,11 @@ class OutgoingDeliveries:
                     (request_id, file["id"], operation, origin["revision"], canonical(initial), canonical(envelope), title),
                 )
                 row = self._outgoing_row(request_id)
+            if set_id is not None:
+                self.db.execute(
+                    "INSERT OR IGNORE INTO reference_set_deliveries SELECT id, ? FROM reference_sets WHERE id=?",
+                    (request_id, set_id),
+                )
         return self._advance_delivery(row, project, recheck)
 
     @staticmethod
@@ -178,6 +183,42 @@ class OutgoingDeliveries:
             revision = args.get("revision")
             return {"ok": True, "passages": self._file_passages(file["id"], revision),
                     "notebooks": self._sent_file_rows(file["id"], "study_import_passages", revision)}
+
+    def _study_passages_in_set(self, saved, project, caller):
+        ordered = {}
+        for reference in saved["files"]:
+            file_id = reference["uri"].rsplit("/", 1)[-1]
+            file, _ = self._file(file_id, caller, project["id"])
+            for passage in self._file_passages(file_id, reference["revision"]):
+                ordered.setdefault(passage["id"], (file, passage))
+        return list(ordered.values())
+
+    def reference_set_study_passages(self, args, caller):
+        caller = app_id(caller)
+        with self._lock:
+            saved, project = self._reference_set_record(args, caller)
+            passages = self._study_passages_in_set(saved, project, caller)
+            rows = self.db.execute(
+                """SELECT outgoing.* FROM reference_set_deliveries AS linked
+                   JOIN outgoing_deliveries AS outgoing ON outgoing.request_id=linked.request_id
+                   WHERE linked.set_id=? ORDER BY outgoing.rowid DESC""", (saved["id"],),
+            )
+            return {"ok": True, "passage_count": len(passages),
+                    "deliveries": [self._outgoing_view(row, saved["name"]) for row in rows]}
+
+    def reference_set_study_send(self, args, caller):
+        caller = app_id(caller)
+        with self._lock:
+            saved, project = self._reference_set_record(args, caller)
+            entries = self._study_passages_in_set(saved, project, caller)
+        if not entries:
+            return {"status": "passages_unavailable"}
+        file, first = entries[0]
+        passages = [{"source": passage["source"], "excerpt": passage["excerpt"]} for _, passage in entries]
+        payload = {"passages": passages, "notebook": args["notebook"]}
+        return self._send_file_handoff(file, project, "study_import_passages", first["source"], payload,
+                                       f"reference-set-{saved['id']}", args.get("title") or saved["name"],
+                                       set_id=saved["id"])
 
     def study_passages_send(self, args, caller):
         with self._lock:

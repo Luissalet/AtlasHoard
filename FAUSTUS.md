@@ -139,6 +139,8 @@ El bloque `skills` de `faustus-plugin.json` solicita `shared-project-files`, `re
 
 `atlas_file_dataset_create` recibe un archivo tabular registrado. Nightingale lee su ruta original, crea los conjuntos y devuelve sus direcciones. Atlas guarda cada dirección en la ficha del archivo de origen y como referencia del proyecto. `atlas_file_dataset_list` recupera los conjuntos de esa ficha. `atlas_file_dataset_publish` publica la relación `derived_from` del conjunto hacia el archivo y registra en la memoria las fichas que falten.
 
+`atlas_reference_set_study_send` envía en un solo encargo los pasajes anclados de las revisiones guardadas, en el orden del conjunto. `atlas_reference_set_study_passages` devuelve cuántos pasajes hay y los recibos que permite abrir el cuaderno desde el conjunto.
+
 `atlas_study_passages_send` envía a Hypatia `study_import_passages` con las anclas de texto elegidas en orden, sus revisiones y el cuaderno de destino. `atlas_file_study_passages` recupera los pasajes y los cuadernos confirmados. Si se indica `revision`, devuelve los de esa huella. `atlas_study_notebooks` usa las asignaturas de Hypatia. Si el catálogo publica solo el identificador de una asignatura, el envío referencia su cuaderno actual.
 
 `atlas_study_source_add` registra un archivo como fuente de una asignatura de Hypatia. Envía la ruta original al cuaderno y solicita el alta sin esperar a la indexación. La ficha de Atlas conserva su URI.

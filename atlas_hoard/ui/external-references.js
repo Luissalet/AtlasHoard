@@ -1399,7 +1399,7 @@
     return button;
   }
 
-  function attachProjectShortcuts(project, destinations) {
+  function attachProjectShortcuts(project, destinations, savedSetsShortcut) {
     const heading = document.getElementById?.("project-title");
     if (!heading) return;
     const nav = node("nav", undefined, "reference-actions");
@@ -1422,6 +1422,7 @@
     catalogue.addEventListener("click", () => focusCatalogue?.());
     const pending = node("a", tr("Envíos sin confirmar", "Unconfirmed sends"));
     pending.href = "/?" + new URLSearchParams({project:project.id, handoffs:"pending"});
+    if (savedSetsShortcut) nav.append(savedSetsShortcut);
     nav.append(catalogue, pending, projectPinButton(project));
     heading.append(nav);
   }
@@ -2016,9 +2017,18 @@
     const searchFeedback = node("p", undefined, "reference-feedback");
     searchFeedback.setAttribute("role", "status");
     const content = node("ul", undefined, "reference-list");
-    section.append(node("h3", tr("Conjuntos guardados", "Saved reference sets")), form, feedback, listing,
-      searchLabel, searchFeedback, content);
+    const setHeading = node("h3", tr("Conjuntos guardados", "Saved reference sets"));
+    setHeading.tabIndex = -1;
+    section.append(setHeading, form, feedback, listing, searchLabel, searchFeedback, content);
     panel.append(section);
+    const shortcut = node("button", tr("Ir a conjuntos guardados", "Open saved sets"), "quiet");
+    shortcut.type = "button";
+    shortcut.addEventListener("click", () => {
+      panel.open = true;
+      const target = searchLabel.hidden ? setHeading : setQuery;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:"center"});
+    });
     const browserSearch = globalThis.location?.search;
     const search = browserSearch ? new URLSearchParams(browserSearch) : null;
     let arrival = search?.get("project") === projectId ? search.get("reference_set") : null;
@@ -2235,6 +2245,7 @@
         });
         content.replaceChildren(...savedRows.map(({row}) => row));
         searchLabel.hidden = savedRows.length === 0;
+        if (!searchLabel.hidden && document.activeElement === setHeading) setQuery.focus({preventScroll:true});
         filterSets();
         listing.textContent = response.sets.length ? "" : tr("Todavía no hay conjuntos guardados.", "No saved sets yet.");
         if (arrival && panel.open) {
@@ -2280,6 +2291,7 @@
     panel.addEventListener("toggle", () => { if (panel.open) load(); });
     if (panel.open) load();
     else if (arrival) panel.open = true;
+    return shortcut;
   }
 
   function attachProjectBundle(projectId, call) {
@@ -2293,7 +2305,7 @@
     status.setAttribute("role", "status");
     actions.append(button, status);
     panel.append(actions);
-    attachReferenceSets(panel, projectId, call);
+    const savedSetsShortcut = attachReferenceSets(panel, projectId, call);
 
     status.setAttribute("role", "status");
     button.addEventListener("click", () => {
@@ -2304,6 +2316,7 @@
       }
       return downloadArchive(button, status, call, "project_bundle", {project_id:projectId, file_ids:[...fileIds]});
     });
+    return savedSetsShortcut;
   }
 
   function snapshot() {
@@ -2315,7 +2328,7 @@
     rememberOpened(view);
     attachFileRelink(view, call, refresh);
     attachFileActions(call);
-    attachProjectBundle(project.id, call);
+    const savedSetsShortcut = attachProjectBundle(project.id, call);
     let draft=drafts.get(project.id);
     if(!draft){draft={values:defaults(project),open:false,saving:false,requestId:null,error:""};drafts.set(project.id,draft);}
     const panel=node("section",undefined,"external-references");panel.setAttribute("aria-label","Referencias externas del proyecto");
@@ -2397,7 +2410,7 @@
       [tr("Abrir memoria central", "Open central memory"), memory, "select"],
       [tr("Fuentes externas", "External sources"), panel, "button"],
       [tr("Tarjeta de estudio", "Study card"), cards, "input"],
-    ]);
+    ], savedSetsShortcut);
     attachProjectAttention(project.id, call);
     attachProjectHandoffs(project.id, call);
     return panel;

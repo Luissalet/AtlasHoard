@@ -32,7 +32,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Pinned projects** keeps direct links to projects in the sidebar. Pin or unpin the current project from its Files view.
 - **Recently opened** keeps direct links to projects and file cards in the same browser.
 - **Project items to review** lists missing registered files and reusable outputs affected by a missing file or a changed recorded revision. Result links open the exact input and output revisions.
-- **Project shortcuts** in the Files view jump to batch registration, family search, central memory, external sources and study cards. **Unconfirmed sends** opens the current project's handoffs with that filter selected.
+- **Project shortcuts** in the Files view jump to batch registration, family search, central memory, external sources and study cards. **Unconfirmed sends** opens the current project's handoffs with that filter selected. **Open saved sets** opens the saved reference sets and focuses their search when sets are available.
 
 **Files**
 - **Upload files to Shared** adds one or more files from the browser and registers each finished upload. If the name is already in use, Atlas selects an available name.

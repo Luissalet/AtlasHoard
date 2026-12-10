@@ -344,6 +344,30 @@ def test_project_shortcuts_open_and_focus_the_destination_at_390px(catalogue, he
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_project_shortcut_focuses_the_saved_sets_search(catalogue, headless):
+    store, base, _ = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic selection"})["project"]
+    args = {"project_id": project["id"]}
+    (Path(project["shared_path"]) / "notes.txt").write_bytes(b"Example notes")
+    file = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/notes.txt"})["file"]
+    saved = store.dispatch("atlas_reference_set_save", {
+        **args, "name": "Example set", "file_ids": [file["id"]],
+    })["set"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    address = base + "/?" + urlencode({"project": project["id"]})
+    page.goto(address)
+    nav = page.get_by_role("navigation", name="Project shortcuts", exact=True)
+    nav.get_by_role("button", name="Open saved sets", exact=True).click()
+    search = page.get_by_role("searchbox", name="Search saved sets", exact=True)
+    search.wait_for()
+    assert search.evaluate("(input) => input === document.activeElement")
+    page.get_by_text(saved["name"], exact=True).wait_for()
+    assert page.url == address
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_project_attention_links_missing_files_and_affected_results(catalogue, headless):
     store, base, token = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]

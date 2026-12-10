@@ -1923,6 +1923,47 @@ def test_save_and_reopen_an_ordered_reference_set(catalogue, headless):
     page.close()
 
 
+def test_share_and_open_the_exact_reference_set(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic shared sets"})["project"]
+    args = {"project_id": project["id"]}
+    path = Path(project["shared_path"]) / "synthetic.txt"
+    path.write_bytes(b"Illustrative content")
+    file = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/synthetic.txt"})["file"]
+    saved, other = (store.dispatch("atlas_reference_set_save", {
+        **args, "name": label, "file_ids": [file["id"]],
+    })["set"] for label in ("Conjunto sintético", "Otro conjunto"))
+    shared = base + "/?" + urlencode({"project": project["id"], "reference_set": saved["id"]})
+    native = mcp_call(base, token, "atlas_reference_set_get", {**args, "id": saved["id"]})["set"]
+    assert native == saved and base + native["view_url"] == shared
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.goto(base + "/?project=" + project["id"])
+    prepare = page.get_by_text("Preparar referencias", exact=True)
+    prepare.click()
+    target = page.get_by_text(saved["name"], exact=True)
+    target.click()
+    target.locator("..").get_by_role("button", name="Copiar enlace al conjunto", exact=True).click()
+    prepare.locator("..").get_by_text("Dirección copiada.", exact=True).wait_for()
+    assert page.evaluate("navigator.clipboard.readText()") == shared
+
+    page.goto(shared)
+    page.wait_for_function("(title) => document.activeElement?.textContent === title", arg=saved["name"])
+    assert prepare.locator("..").evaluate("panel => panel.open")
+    assert target.locator("..").evaluate("panel => panel.open")
+    assert page.get_by_text(other["name"], exact=True).locator("..").evaluate("panel => !panel.open")
+    assert target.locator("..").get_by_role("link", name="synthetic.txt", exact=True).is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    mcp_call(base, token, "atlas_reference_set_remove", {**args, "id": saved["id"]})
+    page.reload()
+    prepare.locator("..").get_by_text("Este conjunto ya no está disponible.", exact=True).wait_for()
+    assert page.get_by_text(other["name"], exact=True).is_visible()
+    page.close()
+
+
 def test_download_a_saved_set_at_exact_revisions(catalogue, headless):
     from zipfile import ZipFile
 

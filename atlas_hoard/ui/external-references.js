@@ -1676,6 +1676,9 @@
     const content = node("ul", undefined, "reference-list");
     section.append(node("h3", tr("Conjuntos guardados", "Saved reference sets")), form, feedback, listing, content);
     panel.append(section);
+    const browserSearch = globalThis.location?.search;
+    const search = browserSearch ? new URLSearchParams(browserSearch) : null;
+    let arrival = search?.get("project") === projectId ? search.get("reference_set") : null;
     let loadId = 0;
 
     function referenceSetRow(saved, open) {
@@ -1718,20 +1721,39 @@
           feedback.textContent = tr("No se pudo quitar el conjunto.", "Could not remove the set.");
         }
       });
-      actions.append(copySet, download, remove);
+      const address = new URL(saved.view_url, globalThis.location.href).href;
+      const copyLink = copyAddressButton(address, feedback, tr("Copiar enlace al conjunto", "Copy set link"));
+      actions.append(copyLink, copySet, download, remove);
       details.append(files, actions);
       row.append(details);
       return row;
     }
 
-    async function load(openId) {
+    async function load(openId = arrival) {
       const requestId = ++loadId;
       listing.textContent = tr("Cargando conjuntos…", "Loading sets…");
       try {
         const response = await call("reference_sets", {project_id:projectId});
         if (requestId !== loadId) return;
-        content.replaceChildren(...response.sets.map(saved => referenceSetRow(saved, saved.id === openId)));
+        let target;
+        const rows = response.sets.map(saved => {
+          const row = referenceSetRow(saved, saved.id === openId);
+          if (saved.id === openId) target = row.querySelector("summary");
+          return row;
+        });
+        content.replaceChildren(...rows);
         listing.textContent = response.sets.length ? "" : tr("Todavía no hay conjuntos guardados.", "No saved sets yet.");
+        if (arrival && panel.open) {
+          if (openId === arrival) {
+            if (target) {
+              target.focus({preventScroll:true});
+              target.scrollIntoView({block:"nearest"});
+            } else {
+              listing.textContent = tr("Este conjunto ya no está disponible.", "This reference set is no longer available.");
+            }
+          }
+          arrival = null;
+        }
       } catch {
         if (requestId === loadId) listing.textContent = tr("No se pudieron leer los conjuntos.", "Could not load the sets.");
       }
@@ -1762,6 +1784,7 @@
     });
     panel.addEventListener("toggle", () => { if (panel.open) load(); });
     if (panel.open) load();
+    else if (arrival) panel.open = true;
   }
 
   function attachProjectBundle(projectId, call) {

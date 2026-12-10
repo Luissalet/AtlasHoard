@@ -3,6 +3,7 @@
 import json
 import secrets
 import time
+from urllib.parse import urlencode
 
 from .store import StoreError, app_id, canonical, text
 
@@ -15,7 +16,8 @@ class ReferenceSets:
 
     @staticmethod
     def _reference_set(row):
-        return {**dict(row), "files": json.loads(row["files"])}
+        fields = {"project": row["project_id"], "reference_set": row["id"]}
+        return {**dict(row), "files": json.loads(row["files"]), "view_url": "/?" + urlencode(fields)}
 
     def _reference_set_record(self, args, caller):
         with self._lock:
@@ -36,6 +38,10 @@ class ReferenceSets:
                 (project["id"],),
             )
             return {"ok": True, "sets": [self._reference_set(row) for row in rows]}
+
+    def reference_set_get(self, args, caller):
+        saved, _ = self._reference_set_record(args, caller)
+        return {"ok": True, "set": saved}
 
     def reference_set_save(self, args, caller):
         name = text(args.get("name", ""), "name") or "Reference set"

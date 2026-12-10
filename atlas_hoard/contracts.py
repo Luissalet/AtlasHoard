@@ -51,6 +51,8 @@ def catalogue():
          {**PROJECT, "file_ids": field("array", items=field())}, ["project_id", "file_ids"], True),
         ("atlas_reference_sets", "List a project's saved reference sets with their ordered, exact file revision links.",
          PROJECT, ["project_id"], True),
+        ("atlas_reference_set_get", "Read one saved reference set with its direct Atlas address and exact file revision links.",
+         {**PROJECT, "id": field()}, ["project_id", "id"], True),
         ("atlas_reference_set_save", "Save an ordered selection of registered file references at their observed revisions.",
          {**PROJECT, "name": field(), "file_ids": field("array", items=field())}, ["project_id", "file_ids"], False),
         ("atlas_reference_set_remove", "Remove a saved reference set. The files and revisions are retained.",

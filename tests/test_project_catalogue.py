@@ -2367,6 +2367,42 @@ def test_duplicate_a_saved_set_with_its_exact_order(catalogue, headless):
     page.close()
 
 
+def test_copy_a_saved_set_with_current_revisions(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic revised collection"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    files = []
+    for name in ("notes.txt", "inventory.csv"):
+        (folder / name).write_bytes(f"First revision of {name}".encode())
+        files.append(store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"])
+    saved = store.dispatch("atlas_reference_set_save", {
+        **args, "name": "Revisión de partida", "file_ids": [file["id"] for file in files],
+    })["set"]
+    (folder / "inventory.csv").write_bytes(b"Changed inventory")
+    changed = store.dispatch("atlas_file_resolve", {"file_id": files[1]["id"]})["file"]
+    (folder / "notes.txt").unlink()
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.goto(base + saved["view_url"])
+    page.get_by_role("button", name="Crear copia con las revisiones actuales", exact=True).click()
+    copy_heading = page.get_by_text("Revisiones actuales de Revisión de partida", exact=True)
+    copy_heading.wait_for()
+    copy, original = mcp_call(base, token, "atlas_reference_sets", args)["sets"]
+    assert original == saved
+    assert copy["id"] != saved["id"] and page.url == base + copy["view_url"]
+    assert [(entry["revision"], entry["present_when_saved"]) for entry in copy["files"]] == [
+        (files[0]["revision"], False), (changed["revision"], True),
+    ]
+    panel = copy_heading.locator("..")
+    assert panel.get_by_role("link", name="inventory.csv").get_attribute("href") == "/?" + urlencode({
+        "file": changed["id"], "revision": changed["revision"],
+    })
+    panel.get_by_text("Revisión no disponible al guardar.", exact=True).wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_check_a_reference_set_against_its_live_originals(catalogue, headless):
     import hashlib
 

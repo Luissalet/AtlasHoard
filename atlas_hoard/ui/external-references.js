@@ -2158,20 +2158,24 @@
       const address = new URL(saved.view_url, globalThis.location.href).href;
       const copyLink = copyAddressButton(address, feedback, tr("Copiar enlace al conjunto", "Copy set link"));
       const duplicate = node("button", tr("Duplicar conjunto", "Duplicate set"), "quiet");
-      duplicate.type = "button";
-      duplicate.addEventListener("click", async () => {
-        duplicate.disabled = true;
+      const currentCopy = node("button", tr("Crear copia con las revisiones actuales", "Copy with current revisions"), "quiet");
+      duplicate.type = currentCopy.type = "button";
+      async function duplicateSet(useCurrent) {
+        duplicate.disabled = currentCopy.disabled = true;
         feedback.textContent = tr("Duplicando conjunto…", "Duplicating set…");
-        const name = Array.from(tr(`Copia de ${saved.name}`, `Copy of ${saved.name}`)).slice(0, 200).join("");
+        const prefix = useCurrent ? tr("Revisiones actuales de", "Current revisions of") : tr("Copia de", "Copy of");
+        const name = Array.from(`${prefix} ${saved.name}`).slice(0, 200).join("");
         try {
-          const result = await call("reference_set_copy", {project_id:projectId, id:saved.id, name});
+          const result = await call("reference_set_copy", {project_id:projectId, id:saved.id, name, use_current:useCurrent});
           globalThis.location.assign(result.set.view_url);
         } catch {
-          duplicate.disabled = false;
+          duplicate.disabled = currentCopy.disabled = false;
           feedback.textContent = tr("No se pudo duplicar el conjunto.", "Could not duplicate the set.");
         }
-      });
-      actions.append(check, keep, duplicate, copyLink, copySet, download, remove);
+      }
+      duplicate.addEventListener("click", () => duplicateSet(false));
+      currentCopy.addEventListener("click", () => duplicateSet(true));
+      actions.append(check, keep, duplicate, currentCopy, copyLink, copySet, download, remove);
 
       const editor = node("details");
       const renameForm = node("form", undefined, "project-filter");

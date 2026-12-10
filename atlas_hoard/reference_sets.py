@@ -121,35 +121,59 @@ class ReferenceSets:
             return self._write_reference_set(project["id"], name, files)
 
     def reference_set_copy(self, args, caller):
+        caller = app_id(caller)
         with self._lock, self.db:
             saved, project = self._reference_set_record(args, caller)
-            name = text(args.get("name", ""), "name") or f"Copy of {saved['name']}"[:200]
-            return self._write_reference_set(project["id"], name, saved["files"])
+            files = saved["files"]
+            prefix = "Copy of"
+            if args.get("use_current"):
+                prefix = "Current revisions of"
+                files = self._current_reference_entries(saved, project, caller)
+            name = text(args.get("name", ""), "name") or f"{prefix} {saved['name']}"[:200]
+            return self._write_reference_set(project["id"], name, files)
+
+    def _current_reference_entries(self, saved, project, caller):
+        entries = {}
+        for file in self._compare_reference_entries(saved, project, caller):
+            current = file.pop("current")
+            file.pop("state")
+            if current is None:
+                file_id = file["uri"].rsplit("/", 1)[-1]
+                kept = self._revision_copy_path(file_id, file["revision"])
+                file["present_when_saved"] = bool(kept and kept.is_file())
+            else:
+                file.update(current, present_when_saved=True)
+            entries.setdefault((file["uri"], file["revision"]), file)
+        return list(entries.values())
 
     def reference_set_check(self, args, caller):
         caller = app_id(caller)
         with self._lock, self.db:
             saved, project = self._reference_set_record(args, caller)
-            originals, files = {}, []
-            for reference in saved["files"]:
-                file_id = reference["uri"].rsplit("/", 1)[-1]
-                if file_id not in originals:
-                    registered, _ = self._file(file_id, caller, project["id"])
-                    try:
-                        originals[file_id] = self._refresh(registered, project)
-                    except FileNotFoundError:
-                        originals[file_id] = {"state": "missing"}
-                    except (OSError, StoreError):
-                        originals[file_id] = {"state": "unavailable"}
-                original = originals[file_id]
-                state = original["state"]
-                current = None
-                if state == "available":
-                    revision = original["revision"]
-                    state = "unchanged" if revision == reference["revision"] else "changed"
-                    current = {"revision": revision, "view_url": self._revision_view_url(file_id, revision)}
-                files.append({**reference, "state": state, "current": current})
+            files = self._compare_reference_entries(saved, project, caller)
             return {"ok": True, "id": saved["id"], "files": files}
+
+    def _compare_reference_entries(self, saved, project, caller):
+        originals, files = {}, []
+        for reference in saved["files"]:
+            file_id = reference["uri"].rsplit("/", 1)[-1]
+            if file_id not in originals:
+                registered, _ = self._file(file_id, caller, project["id"])
+                try:
+                    originals[file_id] = self._refresh(registered, project)
+                except FileNotFoundError:
+                    originals[file_id] = {"state": "missing"}
+                except (OSError, StoreError):
+                    originals[file_id] = {"state": "unavailable"}
+            original = originals[file_id]
+            state = original["state"]
+            current = None
+            if state == "available":
+                revision = original["revision"]
+                state = "unchanged" if revision == reference["revision"] else "changed"
+                current = {"revision": revision, "view_url": self._revision_view_url(file_id, revision)}
+            files.append({**reference, "state": state, "current": current})
+        return files
 
     def reference_set_keep(self, args, caller):
         saved, _ = self._reference_set_record(args, caller)

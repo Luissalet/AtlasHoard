@@ -1420,7 +1420,9 @@
     catalogue.type = "button";
     catalogue.setAttribute("aria-keyshortcuts", "Control+K Meta+K");
     catalogue.addEventListener("click", () => focusCatalogue?.());
-    nav.append(catalogue, projectPinButton(project));
+    const pending = node("a", tr("Envíos sin confirmar", "Unconfirmed sends"));
+    pending.href = "/?" + new URLSearchParams({project:project.id, handoffs:"pending"});
+    nav.append(catalogue, pending, projectPinButton(project));
     heading.append(nav);
   }
 

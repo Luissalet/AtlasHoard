@@ -2840,6 +2840,26 @@ def test_search_project_handoffs_and_reopen_the_shared_query(catalogue, headless
     page.close()
 
 
+def test_project_shortcut_opens_unconfirmed_handoffs(catalogue, headless):
+    store, base, _ = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic handoffs"})["project"]
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    address = base + "/?" + urlencode({"project": project["id"]})
+    page.goto(address)
+    shortcuts = page.get_by_role("navigation", name="Project shortcuts", exact=True)
+    shortcuts.get_by_role("link", name="Unconfirmed sends", exact=True).click()
+
+    panel = page.get_by_text("Project handoffs", exact=True).locator("..")
+    panel.get_by_text("No handoffs match.", exact=True).wait_for()
+    selector = panel.get_by_role("combobox", name="Show handoffs")
+    assert page.url == address + "&handoffs=pending"
+    assert panel.evaluate("(panel) => panel.open")
+    assert selector.input_value() == "pending"
+    assert selector.evaluate("(filter) => filter === document.activeElement")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_project_handoff_filter_opens_and_survives_reload_from_its_link(catalogue, headless, monkeypatch):
     store, base, _ = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]

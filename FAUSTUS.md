@@ -51,7 +51,7 @@ Con `atlas_reference_set_from_deliveries`, los recibos indicados se convierten e
 
 En la interfaz, **Buscar intercambios** filtra los recibos por texto junto al estado. El enlace de la vista conserva ambos campos.
 
-`atlas_project_handoffs` devuelve los envíos y recepciones del proyecto, con sus recibos y enlaces a las revisiones registradas. La vista del proyecto permite retomar un envío con la misma operación disponible en la ficha. `atlas_project_handoffs_resume` retoma los identificadores indicados dentro del proyecto y devuelve sus recibos individuales. La acción **Retomar envíos visibles** usa el filtro y la búsqueda actuales. La dirección del proyecto puede incluir `handoffs=all`, `handoffs=pending` o `handoffs=incoming` para abrir ese filtro.
+`atlas_project_handoffs` devuelve los envíos y recepciones del proyecto, con sus recibos y enlaces a las revisiones registradas. La vista del proyecto permite retomar un envío con la misma operación disponible en la ficha. `atlas_project_handoffs_resume` retoma los identificadores indicados dentro del proyecto y devuelve sus recibos individuales. La acción **Retomar envíos visibles** usa el filtro y la búsqueda actuales. La dirección del proyecto puede incluir `handoffs=all`, `handoffs=pending` o `handoffs=incoming` para abrir ese filtro. **Envíos sin confirmar**, en los accesos del proyecto, abre directamente el filtro `handoffs=pending`.
 
 `atlas_file_outgoing_deliveries` lista los envíos de un archivo. `atlas_file_delivery_resume` consulta `family_delivery_get` en el destino y, si hace falta, repite el sobre guardado con el mismo identificador. Los resultados confirmados quedan en la ficha y en las referencias del proyecto.
 

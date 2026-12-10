@@ -1384,6 +1384,45 @@ def test_a_revision_link_opens_the_exact_historical_view(catalogue, headless):
     page.close()
 
 
+def test_preview_exact_text_from_the_selected_revision(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic draft"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.txt"
+    original = "Borrador original\n" + "Línea de ejemplo\n" * 550
+    path.write_bytes(original.encode("utf-8"))
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.txt",
+    })["file"]
+    args = {"file_id": file["id"]}
+    store.dispatch("atlas_file_revision_keep", {**args, "revision": file["revision"]})
+    path.write_bytes("Edición intermedia".encode("utf-8"))
+    store.dispatch("atlas_file_resolve", args)
+    path.write_bytes("Última edición".encode("utf-8"))
+    store.dispatch("atlas_file_resolve", args)
+
+    preview = mcp_call(base, token, "atlas_file_preview", {**args, "revision": file["revision"]})
+    assert preview["revision"] == file["revision"] and preview["truncated"]
+    assert preview["text"].startswith("Borrador original")
+    unavailable = mcp_call(base, token, "atlas_file_preview", {**args, "revision": "2"})
+    assert unavailable["state"] == "revision_unavailable" and "text" not in unavailable
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?" + urlencode({"file": file["id"], "revision": file["revision"]}))
+    revisions = page.get_by_text("Revisiones y sus derivados", exact=True).locator("..")
+    summary = revisions.get_by_text("Vista previa de esta revisión", exact=True)
+    summary.click()
+    excerpt = summary.locator("..")
+    excerpt.get_by_text("Se muestra el comienzo del archivo.", exact=True).wait_for()
+    assert excerpt.locator("pre").text_content() == preview["text"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    select = revisions.get_by_role("combobox", name="Revisión", exact=True)
+    select.select_option("3")
+    summary.click()
+    excerpt.get_by_text("Última edición", exact=True).wait_for()
+    page.close()
+
+
 def test_compare_a_kept_text_revision_with_the_current_file(catalogue, headless):
     store, base, token = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]

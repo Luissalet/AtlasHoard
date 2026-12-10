@@ -363,9 +363,7 @@
     return details;
   }
 
-  function filePreview(file, call) {
-    if (file.image_preview_url) return imagePreview(file);
-    const fileId = file.id;
+  function textPreview(fileId, call, revision) {
     const details = node("details");
     details.lang = tr("es", "en");
     const status = node("p", undefined, "reference-feedback");
@@ -375,7 +373,8 @@
     const excerpt = node("pre");
     content.append(excerpt);
     content.hidden = true;
-    details.append(node("summary", tr("Vista previa de texto", "Text preview")), status, content);
+    const title = revision ? tr("Vista previa de esta revisión", "Preview this revision") : tr("Vista previa de texto", "Text preview");
+    details.append(node("summary", title), status, content);
     let loadId = 0;
     details.addEventListener("toggle", async () => {
       if (!details.open) return;
@@ -383,10 +382,11 @@
       content.hidden = true;
       status.textContent = tr("Leyendo vista previa…", "Loading preview…");
       try {
-        const response = await call("file_preview", {file_id:fileId});
+        const response = await call("file_preview", {file_id:fileId, ...(revision ? {revision} : {})});
         if (requestId !== loadId) return;
         const messages = {
           missing:tr("El archivo no está en su ruta.", "The file is missing from its path."),
+          revision_unavailable:tr("Los bytes de esta revisión ya no están disponibles.", "The bytes for this revision are no longer available."),
           unavailable:tr("No se pudo leer el archivo.", "The file could not be read."),
           unsupported:tr("Este archivo no tiene vista previa de texto.", "This file has no text preview."),
         };
@@ -403,11 +403,17 @@
         if (requestId === loadId) status.textContent = tr("No se pudo leer el archivo.", "The file could not be read.");
       }
     });
-    if (!file.table_preview && !file.pdf_preview_url) return details;
+    return details;
+  }
+
+  function filePreview(file, call) {
+    if (file.image_preview_url) return imagePreview(file);
+    const text = textPreview(file.id, call);
+    if (!file.table_preview && !file.pdf_preview_url) return text;
     const previews = node("div");
     if (file.table_preview) previews.append(tablePreview(file, call));
     if (file.pdf_preview_url) previews.append(pdfPreview(file));
-    previews.append(details);
+    previews.append(text);
     return previews;
   }
 
@@ -750,6 +756,7 @@
           }
         }
         content.append(actions);
+        if (response.state === "available") content.append(textPreview(file.id, call, response.ref.revision));
         if (selected && response.history.length > 1) {
           content.append(revisionComparison(file, selected, response.history, call));
         }

@@ -43,6 +43,8 @@ Los resultados del catálogo y la ficha incluyen `pdf_preview_url` para abrir el
 
 `atlas_file_revision_origin_publish` publica la relación de una copia de trabajo con su archivo de origen. Conserva la huella y la dirección de la revisión que se copió, aunque cambie el original o la propia copia.
 
+`atlas_file_preview` acepta una huella o un número de revisión para mostrar el comienzo del texto de esa versión. Si los bytes faltan, devuelve `revision_unavailable`.
+
 `atlas_file_revision_compare` admite `before` y `after` por número o huella. Compara los primeros 32 KiB de texto y devuelve las líneas con sus diferencias. Indica si la vista es parcial o qué lado ya no está disponible.
 
 `atlas_file_download` admite `revision`. La ruta de descarga coteja esa huella antes de enviar los bytes. Sin `revision`, `atlas_file_download` devuelve el nombre original y la ruta HTTP local de descarga. Esa ruta entrega los bytes del archivo con la sesión o las credenciales de agente de Atlas.

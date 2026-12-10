@@ -318,12 +318,26 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
             return result
 
     def file_preview(self, args, caller):
+        caller = app_id(caller)
+        requested = args.get("revision")
+        limit = 8192
         with self._lock:
-            file, project = self._file(args.get("file_id"), app_id(caller))
-            source = self._file_view(file, project)
+            file, project = self._file(args.get("file_id"), caller)
+            if requested is None:
+                source = self._file_view(file, project)
+            else:
+                entry = self.db.execute(
+                    "SELECT revision, size FROM file_revisions WHERE file_id=? AND (revision=? OR CAST(seq AS TEXT)=?)",
+                    (file["id"], requested, str(requested)),
+                ).fetchone()
+        if requested is not None:
+            if entry is None:
+                return {"ok": True, "state": "revision_unavailable"}
+            sample = self._revision_text_sample(file["id"], caller, entry, limit=limit)
+            return {**sample, "revision": entry["revision"]}
         if not source["exists"]:
             return {"ok": True, "state": "missing"}
-        return self._file_excerpt(Path(source["path"]), 8192)
+        return self._file_excerpt(Path(source["path"]), limit)
 
     def _file_excerpt(self, path, limit):
         try:
@@ -347,19 +361,20 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
             return {"ok": True, "state": "unsupported"}
         return {"ok": True, "state": "ready", "text": preview, "truncated": truncated}
 
-    def _revision_text_sample(self, file_id, caller, entry, current):
-        limit = 32768
+    def _revision_text_sample(self, file_id, caller, entry, *, current=None, limit=32768):
         revision = entry["revision"]
         unavailable = {"ok": True, "state": "revision_unavailable"}
         try:
             path, _, kept = self.download_source(file_id, caller, revision)
-            if revision != current and not kept:
+            if not kept and current is not None and revision != current:
                 return unavailable
             with path.open("rb") as source:
                 if kept:
                     raw = source.read(limit + 1)
                 else:
                     sample = io.BytesIO()
+                    if os.fstat(source.fileno()).st_size != entry["size"]:
+                        return unavailable
                     if not copy_verified(source, sample, revision, entry["size"], capture=limit + 1):
                         return unavailable
                     raw = sample.getvalue()
@@ -383,7 +398,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
                              if requested in (str(entry["seq"]), entry["revision"])), None)
             if revision is None:
                 return {"ok": True, "state": "revision_unavailable", "side": key}
-            sample = self._revision_text_sample(file_id, caller, revision, live["current"])
+            sample = self._revision_text_sample(file_id, caller, revision, current=live["current"])
             if sample["state"] != "ready":
                 return {**sample, "side": key}
             entries.append(revision)

@@ -51,7 +51,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Compare revisions** shows added and removed lines from two available text revisions. A notice identifies a partial comparison or missing bytes.
 - **PDF preview** shows the first page from a search result or file card when PyMuPDF is available. The same panel opens the full original PDF in a new tab.
 - **Table preview** displays the header and first rows of a CSV or TSV from its search result or file card.
-- **Text preview** shows the beginning of a registered UTF-8 or UTF-16 file from a search result or its file card.
+- **Text preview** shows the beginning of a registered UTF-8 or UTF-16 file from a search result or its file card. **Preview this revision** reads the version selected in **Revisions and their outputs** and indicates when the sample is partial.
 - **Relink moved file** opens from a missing file card. It updates the location of a renamed or moved file inside the project while keeping its URI, anchors and revision history.
 - **Register files from a folder** finds unregistered files in a shared or native folder. Select several to register in one operation. Each file keeps its own result, so files that still need attention remain selected.
 - **Find files across projects** searches registered references in all available projects from the sidebar, filters by scope or availability, and opens the exact file card. **Copy address** copies its family reference. **Add link to open project** saves the address in a project while the file remains in its original folder. The browser address retains the search and active filters when you go back from a result.

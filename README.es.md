@@ -51,7 +51,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - **Comparar revisiones** muestra las líneas añadidas y retiradas entre dos revisiones de texto. Informa cuando la comparación es parcial o faltan bytes.
 - **Vista previa de PDF** muestra la primera página desde el resultado de búsqueda o la ficha cuando está disponible PyMuPDF. También permite abrir el PDF original completo en otra pestaña.
 - **Vista previa de tabla** muestra el encabezado y las primeras filas de un CSV o TSV desde el resultado de búsqueda o la ficha.
-- **Vista previa de texto** muestra el comienzo de un archivo registrado en UTF-8 o UTF-16 desde su ficha o desde un resultado de búsqueda.
+- **Vista previa de texto** muestra el comienzo de un archivo registrado en UTF-8 o UTF-16 desde su ficha o desde un resultado de búsqueda. **Vista previa de esta revisión** lee la versión elegida en **Revisiones y sus derivados** e indica cuándo la muestra es parcial.
 - **Recuperar archivo movido** aparece en la ficha de un archivo ausente. Actualiza su ubicación dentro del proyecto y conserva su dirección, anclas e historial de revisiones.
 - **Registrar archivos de una carpeta** detecta archivos sin registrar en una carpeta compartida o nativa. Permite registrar varios de una vez y conserva seleccionados los que requieren reintento.
 - **Buscar archivos en todos los proyectos** consulta las referencias registradas desde la barra lateral, filtra por ámbito o disponibilidad y abre la ficha exacta del archivo. **Copiar dirección** copia su referencia de familia. **Añadir enlace al proyecto abierto** guarda la dirección y el archivo permanece en su carpeta original. La dirección del navegador conserva la búsqueda y los filtros al volver desde un resultado.

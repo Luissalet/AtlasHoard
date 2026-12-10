@@ -239,7 +239,7 @@
     return link;
   }
 
-  function imagePreview(file) {
+  function imagePreview(file, label = tr("Vista previa de imagen", "Image preview")) {
     const details = node("details");
     details.lang = tr("es", "en");
     const status = node("p", undefined, "reference-feedback");
@@ -251,7 +251,7 @@
     image.decoding = "async";
     content.hidden = true;
     content.append(image);
-    details.append(node("summary", tr("Vista previa de imagen", "Image preview")), status, content);
+    details.append(node("summary", label), status, content);
     details.addEventListener("toggle", () => {
       if (!details.open || image.hasAttribute("src")) return;
       status.textContent = tr("Cargando vista previa…", "Loading preview…");
@@ -762,7 +762,10 @@
         }
         content.append(actions);
         const isTable = /\.(csv|tsv)$/i.test(file.relative_path || file.source_path || "");
-        if (response.state === "available") {
+        if (response.image_preview_url) {
+          content.append(imagePreview({title:file.title, image_preview_url:response.image_preview_url},
+            tr("Vista previa de imagen de esta revisión", "Image preview of this revision")));
+        } else if (response.state === "available") {
           if (isTable) content.append(tablePreview(file, call, response.ref.revision));
           content.append(textPreview(file.id, call, response.ref.revision));
         }

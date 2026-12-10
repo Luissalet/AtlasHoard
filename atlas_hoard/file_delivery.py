@@ -36,7 +36,7 @@ def make_server(store, token, port=0):
             if path == PROJECT_BUNDLE_PATH:
                 return self.project_bundle(address.query, caller)
 
-            revision = parse_qs(address.query).get("revision", [None])[0] if action == "download" else None
+            revision = parse_qs(address.query).get("revision", [None])[0] if action in ("download", "image") else None
             try:
                 original, filename, kept = store.download_source(file_id, caller, revision)
             except StoreError as exc:
@@ -50,7 +50,7 @@ def make_server(store, token, port=0):
             if action == "download":
                 content_type = "application/octet-stream"
             elif action == "image":
-                content_type = image_preview_type(original)
+                content_type = image_preview_type(filename)
             else:
                 content_type = "application/pdf" if original.suffix.lower() == ".pdf" else None
             if not content_type:

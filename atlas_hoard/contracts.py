@@ -154,7 +154,7 @@ def catalogue():
          {"file_id": field(), "revision": field(), **RECEIPT}, ["file_id", "revision"], False),
         ("atlas_file_revision_compare", "Compare the first 32 KiB of text from two exact revisions of one file. Returns a unified diff and reports partial or unavailable input.",
          {"file_id": field(), "before": field(), "after": field()}, ["file_id", "before", "after"], False),
-        ("atlas_file_revision", "Resolve an observed revision of a file and find the registered outputs that used it. Refreshes the current revision, reports whether the selected bytes are still available, and provides a direct Atlas view for known revisions.",
+        ("atlas_file_revision", "Resolve an observed revision of a file and find the registered outputs that used it. Refreshes the current revision, reports whether the selected bytes are still available, and provides an Atlas address and an optional image preview for a known revision.",
          {"file_id": field(), "revision": field()}, ["file_id"], False),
         ("atlas_file_table_preview", "Read the header and up to twelve rows of a registered CSV or TSV. An optional revision selects its exact bytes. Reports partial or unavailable input.",
          {"file_id": field(), "revision": field()}, ["file_id"], False),

@@ -929,6 +929,53 @@ def test_create_dataset_from_atlas_and_save_the_exact_destination(catalogue, hea
     page.close()
 
 
+def test_preview_the_exact_selected_image_revision(catalogue, headless):
+    import base64
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic image revisions"})["project"]
+    first = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII="
+    )
+    second = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGNwaDjwf0GCwn8AE+MEnwtFSv8AAAAASUVORK5CYII="
+    )
+    path = Path(project["shared_path"]) / "synthetic.png"
+    path.write_bytes(first)
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.png", "title": "Synthetic preview",
+    })["file"]
+    args = {"file_id": file["id"]}
+    store.dispatch("atlas_file_revision_keep", {**args, "revision": file["revision"]})
+    path.write_bytes(second)
+    current = store.dispatch("atlas_file_resolve", args)["file"]
+    older = mcp_call(base, token, "atlas_file_revision", {**args, "revision": file["revision"]})
+    old_preview = base + older["image_preview_url"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + older["view_url"])
+    revisions = page.get_by_text("Revisiones y sus derivados", exact=True).locator("..")
+    summary = revisions.get_by_text("Vista previa de imagen de esta revisión", exact=True)
+    image = summary.locator("..").get_by_role("img", name="Synthetic preview", include_hidden=True)
+    assert image.get_attribute("src") is None
+    with page.expect_response(lambda response: response.url == old_preview) as preview:
+        summary.click()
+    assert preview.value.ok and preview.value.body() == first
+    image.wait_for()
+    assert image.evaluate("image => image.naturalWidth") == 1
+
+    revisions.get_by_role("combobox", name="Revisión", exact=True).select_option("2")
+    current_preview = base + f"/api/files/{file['id']}/image?" + urlencode({"revision": current["revision"]})
+    with page.expect_response(lambda response: response.url == current_preview) as preview:
+        summary.click()
+    assert preview.value.ok and preview.value.body() == second
+    image.wait_for()
+    assert image.evaluate("image => image.naturalWidth") == 2
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_image_preview_loads_on_demand_from_search_and_the_file_card(catalogue, headless):
     import base64
 

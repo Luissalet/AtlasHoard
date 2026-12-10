@@ -327,8 +327,10 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
                 result["view_url"] = self._revision_view_url(row["id"], revision)
             if available:
                 params = urlencode({"revision": revision})
-                result.update(download_url=f"/api/files/{row['id']}/download?{params}",
-                              filename=Path(source["path"]).name)
+                filename = Path(source["path"]).name
+                result.update(download_url=f"/api/files/{row['id']}/download?{params}", filename=filename)
+                if image_preview_type(filename):
+                    result["image_preview_url"] = f"/api/files/{row['id']}/image?{params}"
             return result
 
     def file_preview(self, args, caller):

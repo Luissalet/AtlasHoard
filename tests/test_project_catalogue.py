@@ -2534,6 +2534,70 @@ def test_download_a_result_with_its_recorded_output_and_source_revisions(catalog
     page.close()
 
 
+def test_resume_only_the_visible_project_handoffs(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic handoff results"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    notebook = {"uri": "hoard://hypatia/subject/synthetic-review", "revision": "current"}
+    imported, queried, ready = [], [], set()
+
+    def receiver(app, tool, arguments, **opts):
+        assert app == "hypatia"
+        request = arguments["request_id"]
+        receipt = {"request_id": request, "status": "pending"}
+        if tool == "study_import_passages":
+            imported.append(request)
+        else:
+            assert tool == "family_delivery_get"
+            queried.append(request)
+            if request in ready:
+                receipt.update(status="done", result={**notebook, "revision": "confirmed-notebook"},
+                               outputs=[], details={})
+        return {"ok": True, "result": receipt}
+
+    monkeypatch.setattr(family, "call", receiver)
+    names = ("Lote rojo.txt", "Lote azul.txt", "Otro.txt")
+    receipts = []
+    for name in names:
+        quote = f"Synthetic passage for {name}"
+        (folder / name).write_text(quote, encoding="utf-8")
+        file = store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"]
+        anchor = store.dispatch("atlas_anchor_create", {
+            "file_id": file["id"], "kind": "text", "label": "Synthetic passage", "selector": {"quote": quote},
+        })["anchor"]
+        receipts.append(store.dispatch("atlas_study_passages_send", {
+            "file_id": file["id"], "anchor_ids": [anchor["id"]], "notebook": notebook,
+        }))
+    visible_ids = [receipt["request_id"] for receipt in receipts[:2]]
+    ready.add(visible_ids[0])
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    summary = page.get_by_text("Intercambios del proyecto", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    panel.get_by_role("searchbox", name="Buscar intercambios").fill("lote")
+    panel.get_by_role("button", name="Retomar envíos visibles", exact=True).click()
+    panel.get_by_text("Confirmados (1) · Sin confirmar (1)", exact=True).wait_for()
+    panel.get_by_role("link", name="Abrir resultado del envío", exact=True).wait_for()
+    assert set(queried) == set(visible_ids) and len(queried) == 2
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+    ready.add(visible_ids[1])
+    verified = mcp_call(base, token, "atlas_project_handoffs_resume", {**args, "request_ids": visible_ids})["receipts"]
+    assert [(receipt["request_id"], receipt["status"]) for receipt in verified] == [
+        (request, "done") for request in visible_ids
+    ]
+    assert len(imported) == 3 and queried.count(visible_ids[0]) == 1
+    assert receipts[2]["request_id"] not in queried
+
+
 def test_save_filtered_receipts_at_their_confirmed_revisions(catalogue, headless, monkeypatch):
     from atlas_hoard.hoard_link import fam_open
 

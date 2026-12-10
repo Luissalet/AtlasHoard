@@ -47,6 +47,8 @@ def catalogue():
          {"request_id": field()}, ["request_id"], False),
         ("atlas_project_handoffs", "List incoming receipts and outgoing handoff states for a project. Includes links to the recorded file revisions.",
          PROJECT, ["project_id"], True),
+        ("atlas_project_handoffs_resume", "Check or resume the listed outgoing requests of a project, returning their individual receipts in order.",
+         {**PROJECT, "request_ids": field("array", items=field())}, ["project_id", "request_ids"], False),
         ("atlas_project_bundle", "Get the local ZIP download URL for selected live project files in order, including a manifest of exact archived bytes and any missing files.",
          {**PROJECT, "file_ids": field("array", items=field())}, ["project_id", "file_ids"], True),
         ("atlas_reference_sets", "List a project's saved reference sets with their ordered, exact file revision links.",

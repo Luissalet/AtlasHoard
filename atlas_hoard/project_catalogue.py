@@ -109,6 +109,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             "atlas_result_keep": self.result_keep,
             "atlas_result_lineage_publish": self.result_lineage_publish,
             "atlas_project_handoffs": self.project_handoffs,
+            "atlas_project_handoffs_resume": self.project_handoffs_resume,
             "atlas_project_pins": self.project_pins,
             "atlas_project_pin_set": self.project_pin_set,
             "atlas_family_references": self.family_references,
@@ -786,6 +787,31 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             outgoing = [{**self._outgoing_view(row, row["file_title"]), "file": file_link(row, row["revision"])}
                         for row in sent]
             return {"ok": True, "incoming": incoming, "outgoing": outgoing}
+
+    def project_handoffs_resume(self, args, caller):
+        with self._lock:
+            project = self._project(args.get("project_id"), app_id(caller))
+            items = [
+                (request_id, self.db.execute(
+                    "SELECT d.* FROM outgoing_deliveries d JOIN files f ON f.id=d.file_id "
+                    "WHERE d.request_id=? AND f.project_id=?",
+                    (request_id, project["id"]),
+                ).fetchone())
+                for request_id in dict.fromkeys(args.get("request_ids", []))
+            ]
+
+        def resume(item):
+            request_id, row = item
+            if row is None:
+                return {"status": "missing", "request_id": request_id}
+            try:
+                return self._advance_delivery(row, project, recheck=True)
+            except OSError:
+                return {"status": "unavailable", "request_id": request_id}
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            receipts = list(executor.map(resume, items))
+        return {"ok": True, "receipts": receipts}
 
     def project_attention(self, args, caller):
         with self._lock:

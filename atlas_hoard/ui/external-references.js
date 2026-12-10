@@ -1462,9 +1462,35 @@
     setFeedback.setAttribute("role", "status");
     receiptActions.hidden = savedSetLink.hidden = true;
     receiptActions.append(saveReceipts, savedSetLink, setFeedback);
-    panel.append(summary, controls, status, receiptActions, content);
+    const outgoingActions = node("div", undefined, "reference-actions");
+    const resumeVisible = node("button", tr("Retomar envíos visibles", "Resume visible handoffs"), "quiet");
+    resumeVisible.type = "button";
+    resumeVisible.hidden = true;
+    const outgoingFeedback = node("span", undefined, "reference-feedback");
+    outgoingFeedback.setAttribute("role", "status");
+    outgoingActions.append(resumeVisible, outgoingFeedback);
+    panel.append(summary, controls, status, receiptActions, outgoingActions, content);
     heading.append(panel);
-    let report, loading = false, visibleReceipts = [];
+    let report, loading = false, visibleReceipts = [], visiblePending = [];
+
+    resumeVisible.addEventListener("click", async () => {
+      const ids = [...visiblePending];
+      if (!ids.length) return;
+      resumeVisible.disabled = true;
+      outgoingFeedback.textContent = tr("Consultando envíos visibles…", "Checking visible handoffs…");
+      try {
+        const response = await call("project_handoffs_resume", {project_id:projectId, request_ids:ids});
+        const confirmed = response.receipts.filter(receipt => receipt.status === "done").length;
+        const remaining = response.receipts.length - confirmed;
+        await load();
+        outgoingFeedback.textContent = tr(`Confirmados (${confirmed}) · Sin confirmar (${remaining})`,
+          `Confirmed (${confirmed}) · Unconfirmed (${remaining})`);
+      } catch {
+        outgoingFeedback.textContent = tr("No se pudieron retomar los envíos.", "Could not resume the handoffs.");
+      } finally {
+        resumeVisible.disabled = false;
+      }
+    });
 
     saveReceipts.addEventListener("click", async () => {
       const requestIds = visibleReceipts.map(item => item.receipt.request_id);
@@ -1546,6 +1572,8 @@
       const outgoing = filter.value === "incoming" ? [] : report.outgoing.filter(item =>
         (filter.value !== "pending" || item.receipt.status !== "done") &&
         matches(item.title, item.file?.title, item.app, item.receipt.result?.uri));
+      visiblePending = outgoing.filter(item => item.receipt.status !== "done").map(item => item.receipt.request_id);
+      resumeVisible.hidden = visiblePending.length === 0;
       section(tr("Recepciones", "Received"), incoming.map(item => {
         const row = node("li");
         const origin = node("a", tr("Abrir origen de la entrega", "Open delivery source"));
@@ -1567,7 +1595,8 @@
       status.textContent = tr("Consultando intercambios…", "Looking up handoffs…");
       content.replaceChildren();
       visibleReceipts = [];
-      receiptActions.hidden = true;
+      visiblePending = [];
+      receiptActions.hidden = resumeVisible.hidden = true;
       try {
         report = await call("project_handoffs", {project_id:projectId});
       } catch {
@@ -1585,6 +1614,7 @@
       shareFeedback.textContent = "";
       savedSetLink.hidden = true;
       setFeedback.textContent = "";
+      outgoingFeedback.textContent = "";
       show();
     }
     filter.addEventListener("change", updateFilters);

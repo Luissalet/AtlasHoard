@@ -11,7 +11,7 @@ dependencies = []
 license = {text = "MIT"}
 
 [project.optional-dependencies]
-test = ["pytest>=9.1.1", "openpyxl", "pypdf", "reportlab"]
+test = ["pytest>=9.1.1", "openpyxl", "pypdf", "reportlab", "playwright"]
 
 [tool.setuptools.packages.find]
 include = ["atlas_hoard*"]

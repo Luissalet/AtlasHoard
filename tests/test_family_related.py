@@ -1,11 +1,10 @@
 """«Related across the family» on the project view: routes behind the session guard, the question built on the
-server (name and goal only), the imposed sphere, a memory that fails or hangs, the open relay, the served element
+server (title or name only), the imposed sphere, a memory that fails or hangs, the open relay, the served element
 and the view mounting it. The memory is faked; every project here is invented."""
 import json
 import shutil
 import subprocess
 import threading
-import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -72,11 +71,11 @@ def related_path(project_id, **extra):
     return family_related.RELATED_PATH + "?" + urlencode({"uri": family_related.project_uri(project_id), **extra})
 
 
-def test_related_query_is_name_goal_and_the_project_sphere():
+def test_related_query_is_name_and_the_project_sphere():
     q = family_related.related_query({"id": "p1", "name": "Caso A", "goal": "Objetivo B", "sphere": "freelance",
                                       "members": '["writer"]', "folder": "x"})
-    assert q == {"uri": "hoard://atlas/project/p1", "title": "Caso A", "text": "Objetivo B", "scope": {"sphere": "freelance"}}
-    assert family_related.related_query({"id": "p 2", "name": "C", "goal": "", "sphere": ""})["text"] is None
+    assert q == {"uri": "hoard://atlas/project/p1", "title": "Caso A", "scope": {"sphere": "freelance"}}
+    assert family_related.related_query({"id": "p 2", "name": "C", "goal": "", "sphere": ""})["title"] == "C"
     assert family_related.project_id_of(family_related.project_uri("p 2")) == "p 2"
     assert family_related.project_id_of("hoard://atlas/project/abc") == "abc"
     assert family_related.project_id_of("hoard://atlas/file/abc") is None
@@ -109,7 +108,7 @@ def test_the_question_is_built_on_the_server_in_the_project_sphere(app):
     assert len(app["calls"]) == 1
     call = app["calls"][0]
     assert call["scope"] == {"sphere": "work"}
-    assert call["query"].startswith("Invernadero Zebraquark")
+    assert call["query"] == "Invernadero Zebraquark"
     assert "secreta" not in call["query"] and "600111222" not in call["query"] and "página" not in call["query"]
     assert [item["uri"] for item in data["items"]] == ["hoard://links/link/7", "hoard://talos/minutes/3"]
     assert [(row["app"], row["name"], row["icon"]) for row in data["apps"]] == [("links", "Links's Hoard", ""), ("talos", "Talos", "")]
@@ -126,23 +125,29 @@ def test_unknown_or_foreign_uri_is_declined_and_asks_nothing(app):
     assert app["calls"] == []
 
 
-def test_a_memory_that_fails_or_hangs_answers_within_the_timeout(app):
+def test_a_memory_that_fails_or_hangs_answers_within_the_timeout(app, monkeypatch):
     app["answers"]["recall"] = lambda query, **kw: {"ok": False, "kind": "app_down", "error": "down"}
     status, body, _ = http(app["base"], related_path(app["project"]["id"]), app["ui"])
     assert status == 200 and json.loads(body)["reason"] == "memory_unavailable"
     fam_related.forget()
 
+    monkeypatch.setattr(family_related, "TIMEOUT_S", 0.4)
+    finish = threading.Event()
+    entered = threading.Event()
+
     def slow(query, **kw):
-        time.sleep(4)
+        entered.set()
+        finish.wait(10)
         return {"ok": True, "result": {"hits": []}}
 
     app["answers"]["recall"] = slow
-    started = time.monotonic()
-    status, body, _ = http(app["base"], related_path(app["project"]["id"]), app["ui"])
-    assert status == 200 and json.loads(body)["reason"] == "timeout"
-    assert time.monotonic() - started < 3
-    # the server keeps answering other requests meanwhile
-    assert http(app["base"], "/api/health")[0] == 200
+    try:
+        status, body, _ = http(app["base"], related_path(app["project"]["id"]), app["ui"])
+        assert entered.is_set()
+        assert status == 200 and json.loads(body)["reason"] == "timeout"
+        assert http(app["base"], "/api/health")[0] == 200
+    finally:
+        finish.set()
 
 
 def test_open_relays_the_hub(app, monkeypatch):
@@ -159,7 +164,7 @@ def test_open_relays_the_hub(app, monkeypatch):
     assert seen and "/api/open?" in seen[0] and "locator=p%3D2" in seen[0]
 
 
-def test_the_project_view_mounts_the_element_once_with_the_uri_only():
+def test_the_project_view_mounts_the_element_once_with_the_title():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node required to run the shipping JS")
@@ -168,7 +173,7 @@ const vm = require('node:vm'), fs = require('node:fs'), assert = require('node:a
 class Element {
   constructor(tag='div'){this.tag=tag;this.children=[];this.attributes={};this.dataset={};this.namespaceURI='svg';this.style={};}
   append(...v){this.children.push(...v);} replaceChildren(...v){this.children=v;} setAttribute(k,v){this.attributes[k]=String(v);}
-  removeAttribute(k){delete this.attributes[k];} addEventListener(){} focus(){} scrollIntoView(){}
+  getAttribute(k){return this.attributes[k]??null;} removeAttribute(k){delete this.attributes[k];} addEventListener(){} focus(){} scrollIntoView(){}
 }
 const elements=new Map(), head=new Element('head');
 const document={head,querySelector:s=>{if(s.startsWith('script['))return head.children.find(c=>c.tag==='script')||null;if(!elements.has(s))elements.set(s,new Element());return elements.get(s);},
@@ -182,7 +187,7 @@ const all=(e)=>[e,...(e.children||[]).filter(c=>c&&typeof c==='object').flatMap(
   const main=elements.get('#main');
   const found=all(main).filter(e=>e.tag==='hoard-related');
   assert.equal(found.length,1);
-  assert.deepEqual(found[0].attributes,{lang:'es',limit:'6',uri:'hoard://atlas/project/p1'});
+  assert.deepEqual(found[0].attributes,{lang:'es',limit:'6',uri:'hoard://atlas/project/p1','item-title':'Invernadero','private-label':'Elemento privado: no se consulta la memoria.'});
   assert.equal(head.children.filter(e=>e.tag==='script'&&e.src==='/api/family/related.js').length,1);
   vm.runInContext("area='writer'; render({project:activeProject,files:[]})",context);
   const again=all(main).filter(e=>e.tag==='hoard-related');
@@ -192,3 +197,24 @@ const all=(e)=>[e,...(e.children||[]).filter(c=>c&&typeof c==='object').flatMap(
 '''
     result = subprocess.run([node, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr + result.stdout
+
+
+def test_archived_projects_and_files_decline_without_asking(app):
+    from urllib.parse import urlencode
+
+    store, project = app["store"], app["project"]
+    (Path(project["shared_path"]) / "invented.txt").write_text("Example", encoding="utf-8")
+    file = store.dispatch("atlas_file_register", {"project_id": project["id"],
+                          "relative_path": "shared/invented.txt", "app": "writer"}, "ui")["file"]
+    store.dispatch("atlas_project_update", {"project_id": project["id"], "state": "archived"}, "ui")
+    for uri in (family_related.project_uri(project["id"]), family_related.file_uri(file["id"])):
+        status, body, _ = http(app["base"], family_related.RELATED_PATH + "?" + urlencode({"uri": uri}), app["ui"])
+        assert status == 200 and json.loads(body)["detail"] == "private"
+    assert app["calls"] == []
+
+
+def test_related_removes_external_app_urls(app, monkeypatch):
+    monkeypatch.setattr(fam_related, "related", lambda **kw: {
+        "ok": True, "apps": [{"url": "https://external.example/"}], "items": []})
+    _, body, _ = http(app["base"], related_path(app["project"]["id"]), app["ui"])
+    assert json.loads(body)["apps"][0]["url"] == ""

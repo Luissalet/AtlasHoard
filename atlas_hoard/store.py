@@ -18,6 +18,7 @@ import time
 import unicodedata
 
 from .anchor_store import AnchorMixin
+from .knowledge_shadow import FileSearchShadow
 from .hoard_link.paths import unsafe_output_dir, unsafe_file, is_inside, clean_user_path, reason
 
 ADMIN = {"hub", "ui"}
@@ -93,6 +94,7 @@ class Workspace(AnchorMixin):
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.root.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self._search_shadow = FileSearchShadow() if os.environ.get("ATLAS_KNOWLEDGE_BACKEND") == "shadow" else None
         self.db = sqlite3.connect(self.data_dir / "atlas.db", check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
@@ -303,10 +305,10 @@ class Workspace(AnchorMixin):
                 and all(term in search_text(r["name"] + " " + r["goal"]) for term in terms)]}
 
     def project_summary(self, project_id, caller="ui"):
-        """Name, goal, sphere and state of one project (no files), with the same membership rule as the tools."""
+        """Name, sphere and state of one project (no files), with the same membership rule as the tools."""
         with self._lock:
             row = self._project(project_id, app_id(caller))
-            return {key: row[key] for key in ("id", "name", "goal", "sphere", "state")}
+            return {key: row[key] for key in ("id", "name", "sphere", "state")}
 
     def file_summary(self, file_id, caller="ui"):
         """Title and file name of one registered file and its project's summary (no path, no content, no hashing)."""
@@ -314,22 +316,31 @@ class Workspace(AnchorMixin):
             row, project = self._file(file_id, app_id(caller))
             name = Path(row["external_path"] or row["relative_path"] or "").name
             return {"file": {"id": row["id"], "title": row["title"], "name": name},
-                    "project": {key: project[key] for key in ("id", "name", "goal", "sphere", "state")}}
+                    "project": {key: project[key] for key in ("id", "name", "sphere", "state")}}
 
-    def locate(self, kind, item_id, caller="ui"):
+    def locate(self, kind, item_id, caller="ui", *, include_file=False):
         """Project (and file, anchor) of an item the family memory names, for Open by URI. Read only, with the same
         membership rule as the tools; StoreError 404 when it is not there."""
         caller = app_id(caller)
         with self._lock:
             if kind == "project":
                 return {"project_id": self._project(item_id, caller)["id"]}
-            if kind == "file":
-                row, project = self._file(item_id, caller)
-                return {"project_id": project["id"], "file_id": row["id"]}
-            if kind == "anchor":
-                row = self._anchor_row(item_id, caller)
-                return {"project_id": row["project_id"], "file_id": row["file_id"], "anchor_id": row["id"]}
-        raise StoreError("kind must be project, file or anchor")
+            if kind == "result":
+                row = self.db.execute("SELECT id, project_id FROM results WHERE id=?", (item_id,)).fetchone()
+                if row is None:
+                    raise StoreError("result not found", 404)
+                project = self._project(row["project_id"], caller)
+                return {"project_id": project["id"], "result_id": row["id"]}
+            if kind in ("file", "anchor"):
+                anchor = self._anchor_row(item_id, caller) if kind == "anchor" else None
+                row, project = self._file(anchor["file_id"] if anchor is not None else item_id, caller)
+                located = {"project_id": project["id"], "file_id": row["id"]}
+                if anchor is not None:
+                    located["anchor_id"] = anchor["id"]
+                if include_file:
+                    located["file"] = self._file_view(row, project)
+                return located
+        raise StoreError("kind must be project, file, anchor or result")
 
     def project_get(self, args, caller):
         project = self._project(args.get("project_id"), caller)
@@ -350,20 +361,25 @@ class Workspace(AnchorMixin):
             raise StoreError("limit must be 1..200 and offset a nonnegative integer")
         terms = search_text(query).split()
         prefix = "shared/" if area == "shared" else f"hoards/{area}/"
-        matches = []
+        files, total = [], 0
         for row in self.db.execute("SELECT * FROM files WHERE project_id=? ORDER BY relative_path", (project["id"],)):
             if area != "all" and not row["relative_path"].startswith(prefix):
                 continue
             haystack = search_text(row["title"] + " " + row["relative_path"] + " " + (row["external_path"] or ""))
             if not all(term in haystack for term in terms):
                 continue
-            file = self._file_view(row, project)
-            if availability == "present" and not file["exists"] or availability == "missing" and file["exists"]:
+            file = self._file_view(row, project) if availability != "all" else None
+            if file is not None and file["exists"] != (availability == "present"):
                 continue
-            matches.append(file)
+            if offset <= total < offset + limit:
+                files.append(file if file is not None else self._file_view(row, project))
+            total += 1
+        if terms and self._search_shadow is not None and project["state"] == "active":
+            uris = [file["uri"] for file in files[:50] if file["exists"]]
+            self._search_shadow.submit(project["id"], project["sphere"], uris)
         return {"ok": True, "project_id": project["id"], "query": query, "area": area,
-                "availability": availability, "total": len(matches), "limit": limit, "offset": offset,
-                "files": matches[offset:offset + limit], "has_more": offset + limit < len(matches)}
+                "availability": availability, "total": total, "limit": limit, "offset": offset,
+                "files": files, "has_more": offset + limit < total}
 
     def location(self, args, caller):
         project = self._project(args.get("project_id"), caller)
@@ -534,7 +550,7 @@ class Workspace(AnchorMixin):
             sources = json.loads(row["sources"])
             output, _ = self._file(row["output_id"], caller, project["id"])
             inputs = [self._file_view(self._file(source["id"], caller, project["id"])[0], project) for source in sources]
-            results.append({"id": row["id"], "cache_key": row["cache_key"], "recipe": json.loads(row["recipe"]),
+            results.append({"id": row["id"], "uri": f"hoard://atlas/result/{row['id']}", "cache_key": row["cache_key"], "recipe": json.loads(row["recipe"]),
                             "source_revisions": sources, "output_revision": row["output_revision"],
                             "recorded_state": row["state"], "created": row["created"],
                             "output": self._file_view(output, project), "sources": inputs})
@@ -558,7 +574,10 @@ class Workspace(AnchorMixin):
             self.db.execute("INSERT INTO results VALUES (?,?,?,?,?,?,?,'valid',?) ON CONFLICT(project_id,cache_key) DO UPDATE SET "
                 "output_id=excluded.output_id, output_revision=excluded.output_revision, state='valid', created=excluded.created",
                 (uid, project["id"], key, canonical(recipe), canonical(sources), output["id"], output["revision"], time.time()))
-            return {"ok": True, "cache_key": key, "file": self._file_view(output, project), "project_id": project["id"]}
+            result_id = self.db.execute("SELECT id FROM results WHERE project_id=? AND cache_key=?",
+                                        (project["id"], key)).fetchone()["id"]
+            return {"ok": True, "id": result_id, "uri": f"hoard://atlas/result/{result_id}",
+                    "cache_key": key, "file": self._file_view(output, project), "project_id": project["id"]}
         return self._mutate("atlas_derived_publish", args, caller, publish)
 
     def derived_lookup(self, args, caller):

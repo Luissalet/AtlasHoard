@@ -61,6 +61,10 @@ def test_the_script_is_public_and_the_routes_need_the_session(app):
     base = app["base"]
     status, body, headers = http(base, family_links.SCRIPT_PATH)
     assert status == 200 and "javascript" in headers["Content-Type"] and body.decode("utf-8") == URI_LINKS_JS
+    style_status, style, style_headers = http(base, family_links.STYLE_PATH)
+    assert style_status == 200 and style_headers["Content-Type"].startswith("text/css")
+    assert b".hoard-uri-ask" in style
+    assert "unsafe-inline" not in style_headers["Content-Security-Policy"]
     assert http(base, family_links.OPEN_PATH + "?uri=" + quote(URI, safe=""))[0] == 401
     assert http(base, family_links.DESCRIBE_PATH + "?uri=" + quote(URI, safe=""))[0] == 401
     assert http(base, family_links.OPEN_PATH, {"Content-Type": "application/json"}, json.dumps({"uri": URI}).encode())[0] == 401
@@ -95,6 +99,20 @@ def test_a_malformed_uri_or_body_is_refused_before_anyone_is_asked(app):
 
 def test_the_page_links_main_once_and_leaves_the_identifiers_alone():
     js = (ROOT / "atlas_hoard" / "ui" / "app.js").read_text(encoding="utf-8")
-    assert 'import("/api/family/uri-links.js")' in js and 'links.enhance(main,{lang:"es"})' in js
+    assert 'import("/api/family/uri-links.js")' in js and '.enhance(main)' in js
     assert js.count("familyLinks();") == 1 and js.index("familyLinks();") < js.rindex("refresh();")
     assert js.count('facts.dataset.hoardLinks="off"') == 1  # the file card's identifiers and reference
+
+
+@pytest.mark.parametrize("url", [
+    "https://external.example/path",
+    "http://localhost@external.example/",
+    "http://localhost:invalid/",
+    r"http://external.example\@localhost/",
+])
+def test_family_open_does_not_send_nonlocal_addresses_to_the_browser(app, monkeypatch, url):
+    answer = {"ok": True, "url": url}
+    monkeypatch.setattr(fam_open, "open_target", lambda *args, **kw: answer)
+    status, body, _ = http(app["base"], family_links.OPEN_PATH + "?uri=" + quote(URI, safe=""), app["ui"])
+    assert status == 200
+    assert json.loads(body) == {"ok": False, "reason": "unavailable", "status": 422}

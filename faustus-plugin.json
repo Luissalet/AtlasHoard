@@ -17,7 +17,8 @@
     "open": [
       {"uri": "hoard://atlas/project/{id}", "path": "/?project={id}"},
       {"uri": "hoard://atlas/file/{id}", "path": "/?file={id}"},
-      {"uri": "hoard://atlas/anchor/{id}", "path": "/?anchor={id}"}
+      {"uri": "hoard://atlas/anchor/{id}", "path": "/?anchor={id}"},
+      {"uri": "hoard://atlas/result/{id}", "path": "/?result={id}"}
     ],
     "isolated_instance": {
       "argv": [

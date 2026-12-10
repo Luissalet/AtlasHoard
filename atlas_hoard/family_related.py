@@ -1,23 +1,9 @@
-"""«Related across the family» for the project on screen (the case Atlas shows) and for a file's card.
-
-The standard-library server cannot use ``fam_related.install_fastapi``, so ``server.Handler`` calls :func:`answer`
-for ``GET /api/family/related`` and ``/api/family/related/open`` behind its session guard, and serves
-``RELATED_JS`` at ``/api/family/related.js`` with its other static files.
-
-The question is built here from the stored project, never from what the page sends: the project's name is the title
-and its goal the excerpt (the shared package sends the title plus a few distinctive words of it). The scope is
-imposed: the project's own sphere (personal, work, freelance...), whatever ``scope`` the request carries. The family
-memory files Atlas items under ``{sphere, project: <atlas project id>}``, and other apps never use an Atlas project id,
-so the sphere alone is the scope that can find anything outside Atlas. A file's card asks with the file's URI: the
-question is the file's title, with its file name and the project's name as the excerpt (never its content), in the
-project's sphere. A project or file this caller cannot see (unknown, foreign or another app's URI) is declined on
-purpose (HTTP 200, ``reason: "declined"``): the memory is not asked and the element stays silent. The answer never waits longer than the shared
-package's timeout (``related`` bounds the memory call itself), so a handler thread is held at most that long.
-"""
+"""Resolve project and file names for the family panel without sharing their contents."""
 from __future__ import annotations
 
 from urllib.parse import parse_qs, quote, unquote
 
+from .family_links import local_target
 from .hoard_link import fam_related
 from .hoard_link.related_element import RELATED_JS
 from .store import StoreError
@@ -29,7 +15,8 @@ OPEN_PATH = fam_related.RELATED_PATH + fam_related.OPEN_SUFFIX
 SCRIPT_PATH = fam_related.SCRIPT_PATH
 PUBLIC_PATHS = tuple(fam_related.RELATED_PUBLIC_PATHS)
 ROUTES = (RELATED_PATH, OPEN_PATH)
-TIMEOUT_S = 1.5
+TIMEOUT_S = 3.5
+OPEN_TIMEOUT_S = 1.5
 
 
 def project_uri(project_id) -> str:
@@ -55,22 +42,17 @@ def file_id_of(uri) -> str | None:
 
 
 def file_query(file: dict, project: dict) -> dict:
-    """The question about a registered file: its title, then its file name and the project's name (never its content),
-    in the project's own sphere."""
-    sphere = str(project.get("sphere") or "").strip() or "personal"
-    name = str(file.get("name") or "").strip()
-    title = str(file.get("title") or "").strip() or name
-    excerpt = " ".join(part for part in (name if name != title else "", str(project.get("name") or "").strip()) if part)
-    return {"uri": file_uri(file["id"]), "title": title, "text": excerpt or None, "scope": {"sphere": sphere}}
+    title = str(file.get("title") or "").strip() or str(file.get("name") or "").strip()
+    return _question(file_uri(file["id"]), title, project)
 
 
 def related_query(project: dict) -> dict:
-    """The whole question about a project: its URI, the name as title, the goal as excerpt, its sphere as scope."""
-    # the project's own sphere, as stored; never widened or replaced by another one (scopes are never mixed)
+    return _question(project_uri(project["id"]), str(project.get("name") or "").strip(), project)
+
+
+def _question(uri: str, title: str, project: dict) -> dict:
     sphere = str(project.get("sphere") or "").strip() or "personal"
-    goal = str(project.get("goal") or "").strip()
-    return {"uri": project_uri(project["id"]), "title": str(project.get("name") or "").strip(),
-            "text": goal or None, "scope": {"sphere": sphere}}
+    return {"uri": uri, "title": title, "scope": {"sphere": sphere}}
 
 
 def _first(params: dict, name: str) -> str:
@@ -82,8 +64,9 @@ def answer(store, path: str, query_string: str, caller: str = "ui") -> tuple[int
     """``(status, body)`` for one of :data:`ROUTES`."""
     params = parse_qs(query_string or "", keep_blank_values=False)
     if path == OPEN_PATH:
-        return 200, fam_related.open_target(_first(params, "uri") or None, _first(params, "locator") or None,
-                                            timeout_s=TIMEOUT_S)
+        target = fam_related.open_target(_first(params, "uri") or None, _first(params, "locator") or None,
+                                         timeout_s=OPEN_TIMEOUT_S)
+        return 200, local_target(target)
     uri = _first(params, "uri")
     file_id = file_id_of(uri)
     project_id = project_id_of(uri) if uri else (_first(params, "project") or None)
@@ -92,23 +75,29 @@ def answer(store, path: str, query_string: str, caller: str = "ui") -> tuple[int
             summary = store.file_summary(file_id, caller)
         except StoreError:
             return 200, fam_related.declined("unknown_file")
-        asked = file_query(summary["file"], summary["project"])
+        project = summary["project"]
+        asked = file_query(summary["file"], project)
     elif project_id:
         try:
-            asked = related_query(store.project_summary(project_id, caller))
+            project = store.project_summary(project_id, caller)
         except StoreError:
             return 200, fam_related.declined("unknown_project")
+        asked = related_query(project)
     else:
         return 200, fam_related.declined("unknown_project")
+    if project["state"] == "archived":
+        return 200, fam_related.declined("private")
     try:
         limit = int(_first(params, "limit") or fam_related.DEFAULT_LIMIT)
     except ValueError:
         limit = fam_related.DEFAULT_LIMIT
-    body = fam_related.related(**asked, limit=limit, timeout_s=TIMEOUT_S)
+    body = fam_related.related(**asked, limit=limit, timeout_s=TIMEOUT_S, exclude_app="atlas")
     # The page's policy is img-src 'self': an icon on the hub's origin would be refused, so the element uses its
     # monogram instead.
     for row in body.get("apps") or []:
         row["icon"] = ""
+        if row.get("url") and not local_target(row).get("url"):
+            row["url"] = ""
     return 200, body
 
 

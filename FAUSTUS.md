@@ -127,7 +127,7 @@ Documentación: `docs/ANCHORS.es.md` y `docs/ANCHORS.md`.
 * Rutas `GET /api/family/related`, `/api/family/related/open` (con sesión o token) y `/api/family/related.js` (pública). Código: `atlas_hoard/family_related.py`.
 * Si la memoria no responde en 1,5 s, aviso breve con **Reintentar**.
 * Ficha de archivo: también lleva el panel, preguntado con `hoard://atlas/file/<id>` (título, nombre de fichero y nombre del proyecto; nunca el contenido), en la esfera del proyecto.
-* Abrir por URI: `x-family.open` lleva `hoard://atlas/project|file|anchor/<id>` a `/?project=`, `/?file=` (ficha abierta) y `/?anchor=` (ancla marcada en Anclas); `GET /api/locate?kind=&id=` (solo lectura) da el proyecto. Código: `atlas_hoard/open_uri.py`.
+* Abrir por URI: `x-family.open` resuelve proyectos, archivos, anclas y resultados derivados. `GET /api/locate?kind=&id=` devuelve los identificadores de la ubicación. Si se configura `ATLAS_KNOWLEDGE_BACKEND=shadow`, Atlas compara en segundo plano las direcciones devueltas por una búsqueda local de archivos de un proyecto activo.
 
 ## Pruebas de desarrollo
 

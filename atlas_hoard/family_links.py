@@ -13,8 +13,9 @@ timeouts, so a handler thread is held at most that long (``start`` waits for the
 """
 from __future__ import annotations
 
+from ipaddress import ip_address
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 from .hoard_link import fam_open
 from .hoard_link.uri_links_element import URI_LINKS_JS
@@ -22,10 +23,30 @@ from .hoard_link.uri_links_element import URI_LINKS_JS
 OPEN_PATH = fam_open.OPEN_PATH
 DESCRIBE_PATH = fam_open.OPEN_PATH + fam_open.DESCRIBE_SUFFIX
 SCRIPT_PATH = fam_open.SCRIPT_PATH
+STYLE_PATH = "/api/family/uri-links.css"
 PUBLIC_PATHS = tuple(fam_open.OPEN_PUBLIC_PATHS)
 GET_ROUTES = (OPEN_PATH, DESCRIBE_PATH)
 TIMEOUT_S = fam_open.DEFAULT_TIMEOUT_S
 BAD_URI = {"ok": False, "reason": "bad_uri"}
+
+
+def local_target(body: dict) -> dict:
+    """Only let browser links point to local Hoard instances."""
+    url = body.get("url")
+    if not url:
+        return body
+    if isinstance(url, str) and not any(ord(ch) <= 32 or ch == "\\" for ch in url):
+        try:
+            target = urlsplit(url)
+            host = target.hostname
+            port = target.port
+            if (target.scheme in ("http", "https") and host and target.username is None
+                    and target.password is None and port != 0
+                    and (host == "localhost" or ip_address(host).is_loopback)):
+                return body
+        except ValueError:
+            pass
+    return {"ok": False, "reason": "unavailable", "status": 422}
 
 
 def _first(params: dict, name: str) -> str:
@@ -41,7 +62,7 @@ def answer_get(path: str, query_string: str) -> tuple[int, dict]:
         return 400, dict(BAD_URI)
     if path == DESCRIBE_PATH:
         return 200, fam_open.describe(uri)
-    body = fam_open.open_target(uri, _first(params, "locator") or None, timeout_s=TIMEOUT_S, full=True)
+    body = local_target(fam_open.open_target(uri, _first(params, "locator") or None, timeout_s=TIMEOUT_S, full=True))
     return (400 if body.get("reason") == "bad_uri" else 200), body
 
 
@@ -54,6 +75,7 @@ def answer_post(payload: Any) -> tuple[int, dict]:
     body = fam_open.open_in_app(payload.get("uri"), payload.get("locator"), start=start,
                                 mode="browser" if payload.get("mode") == "browser" else "window",
                                 timeout_s=fam_open.START_TIMEOUT_S if start else max(TIMEOUT_S, 3.0))
+    body = local_target(body)
     try:
         status = int(body.get("status") or 200)
     except (TypeError, ValueError):
@@ -63,3 +85,9 @@ def answer_post(payload: Any) -> tuple[int, dict]:
 
 def script() -> bytes:
     return URI_LINKS_JS.encode("utf-8")
+
+def style() -> bytes:
+    """Serve the shared styles without inserting an inline stylesheet."""
+    delimiter = chr(96)
+    _, marker, tail = URI_LINKS_JS.partition("const STYLE = " + delimiter)
+    return tail.partition(delimiter + ";")[0].encode("utf-8") if marker else b""

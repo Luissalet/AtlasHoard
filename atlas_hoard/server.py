@@ -113,6 +113,8 @@ def make_server(store, token, port=0):
                 return self.reply(file.read_bytes(), content_type=mime)
             if path in family_related.PUBLIC_PATHS:
                 return self.reply(family_related.script(), content_type="text/javascript; charset=utf-8")
+            if path == family_links.STYLE_PATH:
+                return self.reply(family_links.style(), content_type="text/css; charset=utf-8")
             if path in family_links.PUBLIC_PATHS:
                 return self.reply(family_links.script(), content_type="text/javascript; charset=utf-8")
             identity = self.authorized()

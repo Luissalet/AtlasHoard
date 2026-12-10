@@ -5,7 +5,7 @@
   const defaults = () => ({output_id:"", source_ids:[], operation:"", version:"", model_revision:"", options:"{}"});
   const el = (tag, text, cls) => {const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const action = (text, run) => {const b=el("button",text);b.type="button";b.addEventListener("click",run);return b;};
-  function create({view, call, message, copy}) {
+  function create({view, call, message, copy, copyAddress, resultId, markArrival, showAddressError}) {
     const p=view.project, panel=el("section",undefined,"derived-panel");
     const draft=drafts.get(p.id)||defaults();drafts.set(p.id,draft);
     openPanel={panel, project_id:p.id, draft};
@@ -42,15 +42,28 @@
       try {
         const result=await call("derived_results",{project_id:p.id});list.replaceChildren();
         if(!result.results.length)list.append(el("p","Todavía no hay resultados registrados. Guarda y registra tu salida en Archivos; después vincúlala aquí con sus orígenes y receta.","folder-empty"));
-        for(const row of result.results)list.append(resultRow(row));
+        let found = false;
+        for (const row of result.results) {
+          const arrived = row.id === resultId;
+          const item = resultRow(row, arrived);
+          list.append(item);
+          if (arrived && panel.isConnected) {
+            found = true;
+            markArrival(item, row.output.title);
+          }
+        }
+        if (resultId && panel.isConnected) {
+          resultId = null;
+          if (!found) showAddressError(true);
+        }
       } catch(e){list.replaceChildren(el("p",e.message,"state"),action("Reintentar",load));}
       finally{list.removeAttribute("aria-busy");}
     }
-    function resultRow(row){
+    function resultRow(row, arrived){
       const item=el("article",undefined,"derived-result"), title=el("div",undefined,"derived-heading");
       const status=el("p","Pendiente de comprobar","state");status.setAttribute("role","status");
       title.append(el("h3",row.output.title),status);item.append(title,el("p",`${row.recipe.operation} · versión ${row.recipe.version}`,"muted"),el("p",`Registrado: ${new Date(row.created*1000).toLocaleString()}`,"muted"));
-      const details=el("details");details.append(el("summary","Ver orígenes y receta"));
+      const details=el("details");details.open=arrived;details.append(el("summary","Ver orígenes y receta"));
       const provenance=el("dl",undefined,"derived-provenance");
       const entry=(name,text)=>provenance.append(el("dt",name),el("dd",text,"path"));
       entry("Salida",row.output.path);entry("Revisión de salida registrada",row.output_revision);
@@ -65,7 +78,8 @@
           status.className=reusable?"derived-valid":"state";
         } catch(e){status.textContent=`No se pudo comprobar: ${e.message}`;status.className="state";}
         finally{check.disabled=false;}
-      });controls.append(check,action("Copiar ruta de salida",()=>copy(row.output.path)));item.append(controls);return item;
+      });controls.append(check,action("Copiar ruta de salida",()=>copy(row.output.path)),
+        action(document.documentElement.lang.startsWith("en") ? "Copy address" : "Copiar dirección",()=>copyAddress(row.uri)));item.append(controls);return item;
     }
     form.addEventListener("submit",async event=>{
       event.preventDefault();submit.disabled=true;

@@ -1,7 +1,7 @@
 """Open by URI (x-family.open): the Hub's own resolver turns each URI the family memory holds for Atlas (a project, a
 file, an anchor) into /?project=, /?file= or /?anchor=; the page asks GET /api/locate (behind the session guard)
 which project holds it and opens the file's card or the anchor. A file's card carries «Relacionado en la familia»,
-asked with the file's title, file name and project name in the project's sphere. Every project here is invented."""
+asked with the file's title or name in the project's sphere. Every project here is invented."""
 import json
 import os
 import shutil
@@ -27,8 +27,9 @@ CASES = [
     ("hoard://atlas/file/f_9", None, "/?file=f_9"),
     ("hoard://atlas/file/f%209", "chars:0-10", "/?file=f%209"),
     ("hoard://atlas/anchor/a_3", None, "/?anchor=a_3"),
+    ("hoard://atlas/result/r_1", None, "/?result=r_1"),
 ]
-NOT_LINKED = ["hoard://atlas/result/r_1"]
+NOT_LINKED = ["hoard://atlas/unknown/u_1"]
 
 RESOLVER = r'''
 import json, sys
@@ -64,7 +65,7 @@ def _hub_resolve(tmp_path, cases):
 def test_open_patterns_are_valid_for_the_hub(tmp_path):
     declared = _manifest()["x-family"]["open"]
     answer = _hub_resolve(tmp_path, [])
-    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 3
+    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 4
 
 
 def test_each_uri_opens_the_exact_page(tmp_path):
@@ -148,10 +149,10 @@ def test_a_project_a_file_and_an_anchor_are_located(app):
 
 
 def test_unknown_items_and_kinds_are_refused(app):
-    for kind in ("project", "file", "anchor"):
+    for kind in ("project", "file", "anchor", "result"):
         status, body = locate(app, kind, "nope")
         assert status == 404 and body["ok"] is False
-    assert locate(app, "result", "x")[0] == 400
+    assert locate(app, "unknown", "x")[0] == 400
     assert http(app["base"], open_uri.LOCATE_PATH + "?kind=file", app["ui"])[0] == 400
 
 
@@ -171,7 +172,7 @@ def test_membership_applies_to_other_applications(app):
     assert app["store"].locate("project", app["other"]["id"], "lumiere") == {"project_id": app["other"]["id"]}
 
 
-def test_file_question_is_title_name_and_project_in_its_sphere(app):
+def test_file_question_is_title_only_in_its_project_sphere(app):
     file = app["file"]
     path = family_related.RELATED_PATH + "?" + urlencode({"uri": family_related.file_uri(file["id"]),
                                                           "title": "Lo que manda la pagina", "text": "PAGINASECRETA",
@@ -182,7 +183,7 @@ def test_file_question_is_title_name_and_project_in_its_sphere(app):
     assert call["scope"] == {"sphere": "freelance"}
     assert call["query"].startswith("Plan de riego")
     lowered = call["query"].lower()
-    assert "zebraquark" in lowered
+    assert "zebraquark" not in lowered
     for leaked in ("contenidosecreto", "paginasecreta", "manda", "linea"):
         assert leaked not in lowered
     assert len(call["query"]) <= fam_related.MAX_QUERY_CHARS
@@ -191,10 +192,10 @@ def test_file_question_is_title_name_and_project_in_its_sphere(app):
 def test_file_query_shape():
     q = family_related.file_query({"id": "f 1", "title": "Portada", "name": "portada.png"},
                                   {"name": "Caso A", "sphere": ""})
-    assert q == {"uri": "hoard://atlas/file/f%201", "title": "Portada", "text": "portada.png Caso A",
+    assert q == {"uri": "hoard://atlas/file/f%201", "title": "Portada",
                  "scope": {"sphere": "personal"}}
     same = family_related.file_query({"id": "f2", "title": "", "name": "x.pdf"}, {"name": "B", "sphere": "work"})
-    assert same["title"] == "x.pdf" and same["text"] == "B"
+    assert same["title"] == "x.pdf" and "text" not in same
     assert family_related.file_id_of(family_related.file_uri("f 1")) == "f 1"
     assert family_related.file_id_of("hoard://atlas/project/f1") is None
 
@@ -213,7 +214,7 @@ const vm = require('node:vm'), fs = require('node:fs'), assert = require('node:a
 class Element {
   constructor(tag='div'){this.tag=tag;this.children=[];this.attributes={};this.dataset={};this.namespaceURI='svg';this.style={};}
   append(...v){this.children.push(...v);} replaceChildren(...v){this.children=v;} setAttribute(k,v){this.attributes[k]=String(v);}
-  removeAttribute(k){delete this.attributes[k];} addEventListener(){} focus(){} scrollIntoView(){}
+  getAttribute(k){return this.attributes[k]??null;} removeAttribute(k){delete this.attributes[k];} addEventListener(){} focus(){} scrollIntoView(){}
 }
 const elements=new Map(), head=new Element('head'), asked=[], replaced=[];
 const document={head,querySelector:s=>{if(s.startsWith('script['))return head.children.find(c=>c.tag==='script')||null;if(!elements.has(s))elements.set(s,new Element());return elements.get(s);},
@@ -221,7 +222,7 @@ const document={head,querySelector:s=>{if(s.startsWith('script['))return head.ch
 const p1={id:'p1',name:'Uno',goal:'',sphere:'work',members:['writer'],owner:'writer',state:'active',path:'/d/p1',shared_path:'/d/p1/shared',hoard_paths:{writer:'/d/p1/hoards/writer'}};
 const p2={...p1,id:'p2',name:'Dos',path:'/d/p2',shared_path:'/d/p2/shared',hoard_paths:{writer:'/d/p2/hoards/writer'}};
 const file={id:'f7',title:'Plan',relative_path:'shared/plan.md',path:'/d/p2/shared/plan.md',uri:'hoard://atlas/file/f7',app:'writer',revision:'sha256:x',size:3,exists:true};
-const context=vm.createContext({document,URLSearchParams,crypto:{randomUUID:()=>'x'},location:{search:'?file=f7',pathname:'/'},history:{replaceState:(s,t,u)=>replaced.push(u)},
+const context=vm.createContext({document,URLSearchParams,setTimeout:()=>0,crypto:{randomUUID:()=>'x'},location:{search:'?file=f7',pathname:'/'},history:{replaceState:(s,t,u)=>replaced.push(u)},
   fetch:(path,options)=>{asked.push(path);const body=options&&options.body?JSON.parse(options.body):null;
     const reply=path==='/api/status'?{ok:true,root:'/d',projects:[p1,p2]}:path.startsWith('/api/locate?')?{ok:true,kind:'file',project_id:'p2',file_id:'f7'}:
       {ok:true,result:{project:body.arguments.project_id==='p2'?p2:p1,files:body.arguments.project_id==='p2'?[file]:[]}};
@@ -231,13 +232,14 @@ const all=(e)=>[e,...(e.children||[]).filter(c=>c&&typeof c==='object').flatMap(
 const uris=()=>all(elements.get('#main')).filter(e=>e.tag==='hoard-related');
 (async()=>{
   await new Promise(r=>setTimeout(r,50));
-  assert.ok(asked.includes('/api/locate?kind=file&id=f7'));
-  assert.deepEqual(replaced,['/']);
+  assert.ok(asked.includes('/api/locate?kind=file&id=f7&include_file=1'));
+  assert.deepEqual(replaced,[]);
   assert.equal(vm.runInContext('selected',context),'p2');
-  assert.deepEqual(uris().map(e=>e.attributes.uri).sort(),['hoard://atlas/file/f7','hoard://atlas/project/p2']);
+  assert.deepEqual(uris().map(e=>e.attributes.uri).sort(),['hoard://atlas/file/f7']);
   assert.equal(vm.runInContext('fileDetails&&fileDetails.file.id',context),'f7');
-  const first=uris().find(e=>e.attributes.uri.includes('project'));
   await vm.runInContext("choose('p1')",context);
+  assert.deepEqual(replaced,['/']);
+  const first=uris()[0];
   assert.deepEqual(uris().map(e=>e.attributes.uri),['hoard://atlas/project/p1']);
   assert.equal(uris()[0],first);
   await vm.runInContext("choose('p2')",context);

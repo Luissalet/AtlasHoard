@@ -18,6 +18,7 @@ class Element {
   append(...v){this.children.push(...v);}
   replaceChildren(...v){this.children=v;}
   setAttribute(k,v){this.attributes[k]=v;}
+  getAttribute(k){return this.attributes[k]??null;}
   removeAttribute(k){delete this.attributes[k];}
   addEventListener(){}
 }

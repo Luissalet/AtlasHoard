@@ -13,12 +13,50 @@ const labels = {faustus:"Faustus",writer:"Writer",lumiere:"Lumiere",prospero:"Pr
 const appName = (id) => labels[id] || id;
 const node = (tag, text, cls) => {const e=document.createElement(tag); if(text!==undefined)e.textContent=text; if(cls)e.className=cls; return e;};
 function message(text, error=false) {const el=$("#message");el.textContent=text;el.dataset.error=String(error);el.hidden=!text;}
-async function api(path, body) {const res=await fetch(path,{method:body?"POST":"GET",credentials:"same-origin",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});const result=await res.json();if(!res.ok||result.ok===false)throw new Error(result.error||"Atlas no pudo completar la operación. Prueba de nuevo.");return result.result||result;}
+async function api(path, body) {const res=await fetch(path,{method:body?"POST":"GET",credentials:"same-origin",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});const result=await res.json();if(!res.ok||result.ok===false)throw Object.assign(new Error(result.error||"Atlas no pudo completar la operación. Prueba de nuevo."), {status:res.status});return result.result||result;}
 const call=(name,arguments_)=>api("/api/agent/call",{name:`atlas_${name}`,arguments:arguments_});
 async function copy(value) {try{await navigator.clipboard.writeText(value);message("Ruta copiada. Puedes usarla en cualquier aplicación del proyecto.");return true;}catch(e){message("No se pudo copiar. Selecciona la ruta y cópiala con Ctrl+C.",true);return false;}}
 function button(text, action, cls) {const b=node("button",text,cls);b.type="button";b.addEventListener("click",action);return b;}
+const familyText = {
+  es: {arrived:"Abierto desde la familia", missing:"Este elemento ya no está",
+    failed:"No se pudo abrir el elemento", projects:"Ir a Proyectos", retry:"Reintentar",
+    related:"Relacionado", private:"Elemento privado: no se consulta la memoria.",
+    waiting:"Sigue buscando…", stopped:"La memoria central no está en marcha.",
+    copy:"Copiar dirección", copied:"Dirección copiada.", copyFailed:"No se pudo copiar la dirección."},
+  en: {arrived:"Opened from the family", missing:"This item is no longer available",
+    failed:"Could not open the item", projects:"Go to Projects", retry:"Retry",
+    related:"Related", private:"Private item: the memory is not asked.",
+    waiting:"Still looking…", stopped:"The central memory is not running.",
+    copy:"Copy address", copied:"Address copied.", copyFailed:"Could not copy the address."},
+};
+const familyLanguage = () => document.documentElement?.lang?.toLowerCase().startsWith("en") ? "en" : "es";
+const familyWords = () => familyText[familyLanguage()];
+const familyUri = (kind, id) => "hoard://atlas/" + kind + "/" + encodeURIComponent(id);
+
+async function copyAddress(uri) {
+  try {
+    await navigator.clipboard.writeText(uri);
+    message(familyWords().copied);
+  } catch {
+    message(familyWords().copyFailed, true);
+  }
+}
+
+function markArrival(target, title) {
+  if (!target || target.isConnected === false) return;
+  target.tabIndex = -1;
+  target.setAttribute("data-hoard-arrived", "");
+  target.focus?.({preventScroll:true});
+  const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView?.({block:"center", behavior:reduced ? "instant" : "smooth"});
+  const announcement = $("#address-announcement");
+  if (announcement) announcement.textContent = familyWords().arrived + ": " + title;
+  setTimeout(() => target.removeAttribute("data-hoard-arrived"), 4000);
+}
+
 function openFileDetails(file, view) {
-  fileDetails={projectId:view.project.id,file,busy:false,checked:false,error:""};
+  if (!view.files.some(item => item.id === file.id)) view = {...view, files:[...view.files, file]};
+  fileDetails={projectId:view.project.id,file,busy:false,checked:false,error:"",view};
   render(view);
   $("#file-details")?.scrollIntoView?.({block:"nearest"});
   $("#file-details-title")?.focus();
@@ -28,20 +66,21 @@ function fileDetailsPanel(view) {
   if(!details||details.projectId!==view.project.id)return null;
   const latest=view.files.find(file=>file.id===details.file.id);
   if(!latest){fileDetails=null;return null;}
-  details.file=latest;
+  details.file=latest;details.view=view;
   const panel=node("section",undefined,"file-details");panel.id="file-details";panel.setAttribute("aria-labelledby","file-details-title");
   drawFileDetails(panel,details);return panel;
 }
 function drawFileDetails(panel, details) {
   panel.replaceChildren();const file=details.file;
   const heading=node("div",undefined,"file-header"),title=node("h3",file.title);title.id="file-details-title";title.tabIndex=-1;
-  heading.append(title,button("Cerrar ficha",()=>{if(fileDetails===details){fileDetails=null;panel.hidden=true;panel.replaceChildren();}},"quiet"));
+  heading.append(title,button("Cerrar ficha",()=>{if(fileDetails===details){fileDetails=null;render(details.view);$("#project-title")?.focus();}},"quiet"));
   const facts=node("dl",undefined,"project-facts");facts.dataset.hoardLinks="off"; // identifiers and the file's own reference stay copyable text
   for(const[label,value,cls]of [["Identificador",file.id,"path"],["Proyecto",details.projectId,"path"],["Aplicación",appName(file.app)],["Ruta original",file.path,"path"],["Referencia",file.uri,"path"],["Revisión registrada",file.revision,"path"],["Tamaño registrado",`${file.size} bytes`],["Disponibilidad",file.exists?"En su ruta":"No encontrado en disco"]])facts.append(node("dt",label),node("dd",value,cls));
   panel.append(heading,node("p","Metadatos registrados. Abrir esta ficha no recalcula el hash ni abre el archivo.","muted"),facts,
     node("p",file.exists?"Actualizar metadatos lee el original para registrar su SHA-256 y tamaño actuales; no lo modifica ni abre aplicaciones.":"La revisión y el tamaño corresponden al último registro disponible, no al contenido actual de un archivo ausente.","muted"));
   const feedback=node("p",details.error||(details.busy?"Leyendo el archivo original…":details.checked?(file.exists?"Metadatos actualizados desde el original.":"No encontrado. Se conservan la revisión y el tamaño registrados."):""),"reference-feedback");feedback.setAttribute("role",details.error?"alert":"status");
   const actions=node("div",undefined,"form-actions");
+  actions.append(button(familyWords().copy,()=>copyAddress(familyUri("file",file.id))));
   actions.append(button("Copiar referencia",async()=>{try{await navigator.clipboard.writeText(file.uri);feedback.textContent="Referencia copiada.";}catch(error){feedback.textContent="No se pudo copiar. Selecciona la referencia y usa Ctrl+C.";}}));
   const update=button(details.busy?"Actualizando…":"Actualizar metadatos",async()=>{
     details.busy=true;details.error="";drawFileDetails(panel,details);
@@ -53,9 +92,7 @@ function drawFileDetails(panel, details) {
     }catch(error){details.error=error.message;}
     finally{details.busy=false;if(fileDetails===details&&selected===details.projectId&&projectTab==="files")drawFileDetails($("#file-details"),details);}
   });update.disabled=details.busy;actions.append(update);panel.append(actions,feedback);
-  // «Relacionado en la familia» for this file: the page sends only its URI; the server asks with the file's title, its
-  // file name and the project's name (never its content), in the project's sphere.
-  const related=node("div",undefined,"family-related file-related");related.append(relatedElement("file",`hoard://atlas/file/${encodeURIComponent(file.id)}`));panel.append(related);
+  panel.append(familyRelated(details.view.project, file, heading));
 }
 function fileRegistrationPanel(view) {
   const p=view.project, openArea=area, key=JSON.stringify([p.id,openArea]), CC=globalThis.atlasCopilotContext;
@@ -181,32 +218,71 @@ $("#project-query").addEventListener("input",()=>updateProjectFilters(true));
 for(const selector of ["#project-state","#project-sphere"])$(selector).addEventListener("change",()=>updateProjectFilters());
 $("#project-filter-form").addEventListener("submit",event=>{event.preventDefault();updateProjectFilters();});
 $("#project-filter-reset").addEventListener("click",()=>{$("#project-query").value="";$("#project-state").value="";$("#project-sphere").value="";updateProjectFilters();});
-// Open by URI: /?project=, /?file= or /?anchor= (the Hub's x-family.open) opens that place once. The server says which
-// project holds a file or an anchor (GET /api/locate); the file opens in its card, the anchor in the Anchors view.
-let addressFocus=null;
+let addressRead = false;
+let addressFocus = null;
+let addressFile = null;
+function showAddressError(missing, retry) {
+  const words = familyWords();
+  const panel = node("section", undefined, "empty");
+  const heading = node("h2", missing ? words.missing : words.failed);
+  heading.tabIndex = -1;
+  const actions = node("div", undefined, "form-actions address-actions");
+  if (retry) actions.append(button(words.retry, retry));
+  actions.append(button(words.projects, () => ($("#projects button") || $("#project-query"))?.focus()));
+  panel.append(heading, actions);
+  $("#main").replaceChildren(panel);
+  heading.focus?.();
+}
+
 async function openAddress() {
-  const search=globalThis.location?.search;
-  if(!search)return;
-  const query=new URLSearchParams(search);
-  const kind=["anchor","file","project"].find(k=>query.get(k));
-  if(!kind)return;
-  globalThis.history?.replaceState?.(null,"",globalThis.location.pathname||"/");
-  try{
-    const found=await api(`/api/locate?kind=${kind}&id=${encodeURIComponent(query.get(kind))}`);
-    selected=found.project_id;area="shared";projectTab=kind==="anchor"?"anchors":"files";fileDetails=null;
-    addressFocus=kind==="file"?{projectId:found.project_id,fileId:found.file_id}:null;
-    if(kind==="anchor")globalThis.atlasAnchors?.focus?.(found.project_id,found.file_id,found.anchor_id);
-  }catch(error){message(kind==="project"?"Ese proyecto ya no está en Atlas o esta aplicación no participa en él.":kind==="file"?"Ese archivo ya no está registrado en Atlas.":"Esa ancla ya no está en Atlas.",true);}
+  const search = globalThis.location?.search;
+  if (!search || addressRead) return false;
+  const query = new URLSearchParams(search);
+  const kind = ["anchor", "file", "result", "project"].find(key => query.has(key));
+  if (!kind) return false;
+  addressRead = true;
+  const generation = loadGeneration;
+  try {
+    const path = "/api/locate?kind=" + kind + "&id=" + encodeURIComponent(query.get(kind));
+    const found = await api(path + (kind === "file" || kind === "anchor" ? "&include_file=1" : ""));
+    if (generation !== loadGeneration) return false;
+    selected = found.project_id;
+    area = "shared";
+    projectTab = {anchor:"anchors", result:"results"}[kind] || "files";
+    fileDetails = null;
+    addressFocus = {...found, kind};
+    addressFile = found.file || null;
+    if (kind === "anchor") globalThis.atlasAnchors?.focus?.(found.project_id, found.file_id, found.anchor_id);
+    return false;
+  } catch (error) {
+    if (generation !== loadGeneration) return false;
+    const missing = [400, 403, 404].includes(error.status);
+    showAddressError(missing, missing ? null : () => { addressRead = false; refresh(); });
+    return true;
+  }
 }
-function applyAddressFocus(view) {
-  const focus=addressFocus;
-  if(!focus||focus.projectId!==view.project.id)return;
-  addressFocus=null;
-  const file=view.files.find(f=>f.id===focus.fileId);
-  if(file)openFileDetails(file,view);else message("Ese archivo ya no figura en este proyecto.",true);
+
+function renderAddress(view) {
+  const focus = addressFocus;
+  if (!focus || focus.project_id !== view.project.id) { render(view); return; }
+  addressFocus = null;
+  if (focus.kind === "file") {
+    const file = view.files.find(item => item.id === focus.file_id) || addressFile;
+    if (!file) { showAddressError(true); return; }
+    fileDetails = {projectId:view.project.id, file, busy:false, checked:false, error:"", view};
+  }
+  render(view, focus.result_id);
+  if (focus.kind === "project") markArrival($("#project-title"), view.project.name);
+  if (focus.kind === "file") markArrival($("#file-details"), fileDetails.file.title);
 }
-async function choose(id) {invalidateReferences();fileDetails=null;selected=id;area="shared";projectTab="files";projectEditorOpen=false;searchState={query:"",area:"all",availability:"all",result:null};searchGeneration++;projectNavigation();await showProject();}
-async function showProject() {invalidateReferences();if(!selected)return;const requestedId=selected,generation=++loadGeneration;activeProject=null;const loading=node("section",undefined,"empty");loading.append(node("h2","Cargando archivos del proyecto…"));$("#main").replaceChildren(loading);$("#main").setAttribute("aria-busy","true");try{const view=await call("project",{project_id:requestedId});if(generation!==loadGeneration||selected!==requestedId)return;activeProject=view.project;render(view);applyAddressFocus(view);}catch(e){if(generation===loadGeneration&&selected===requestedId){loading.replaceChildren(node("p","No se pudo abrir el proyecto. Selecciónalo de nuevo para reintentar."));message(e.message,true);}}finally{if(generation===loadGeneration)$("#main").removeAttribute("aria-busy");}}
+async function choose(id) {
+  if (addressRead && globalThis.location?.search) {
+    globalThis.history?.replaceState?.(null, "", globalThis.location.pathname || "/");
+  }
+  addressFocus = null;
+  addressFile = null;
+  invalidateReferences();fileDetails=null;selected=id;area="shared";projectTab="files";projectEditorOpen=false;searchState={query:"",area:"all",availability:"all",result:null};searchGeneration++;projectNavigation();await showProject();}
+async function showProject() {invalidateReferences();if(!selected)return;const requestedId=selected,generation=++loadGeneration;activeProject=null;const loading=node("section",undefined,"empty");loading.append(node("h2","Cargando archivos del proyecto…"));$("#main").replaceChildren(loading);$("#main").setAttribute("aria-busy","true");try{const view=await call("project",{project_id:requestedId});if(generation!==loadGeneration||selected!==requestedId)return;activeProject=view.project;renderAddress(view);}catch(e){if(generation===loadGeneration&&selected===requestedId){loading.replaceChildren(node("p","No se pudo abrir el proyecto. Selecciónalo de nuevo para reintentar."));message(e.message,true);}}finally{if(generation===loadGeneration)$("#main").removeAttribute("aria-busy");}}
 function icon() {const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 24 28");svg.setAttribute("aria-hidden","true");const path=document.createElementNS(svg.namespaceURI,"path");path.setAttribute("d","M5 2h9l5 5v19H5z M14 2v6h5 M8 13h8 M8 17h8 M8 21h5");svg.append(path);return svg;}
 function invalidateReferences() {
   const draft = referenceDrafts.get(selected);
@@ -319,7 +395,7 @@ function searchPanel(view) {
       name.append(node("strong", file.title), node("p", file.relative_path || file.source_path));
       if (file.external) name.append(node("p", "Referencia externa · solo lectura"));
       if (!file.exists) name.append(node("p", "No encontrado en disco", "state"));
-      access.className="file-row-actions";access.append(button("Copiar ruta", () => copy(file.path))); if(!file.external)access.append(button("Ver detalles",()=>openFileDetails(file,view))); row.append(name, state, access); body.append(row);
+      access.className="file-row-actions";access.append(button("Copiar ruta", () => copy(file.path))); access.append(button("Ver detalles",()=>openFileDetails(file,view))); row.append(name, state, access); body.append(row);
     }
     table.append(body); wrap.append(table); results.append(wrap);
     const pages = node("div", undefined, "search-pages");
@@ -340,39 +416,93 @@ function searchPanel(view) {
   if (searchState.result) run(searchState.result);
   return panel;
 }
-// «Relacionado en la familia»: what the other Hoards know about the open project and about the open file card. The
-// page sends only the URI; the server builds the question (project: name and goal; file: title, file name and project
-// name) and imposes the project's sphere. One element per place is kept across renders so switching tabs or
-// refreshing in place does not ask again; the shared element asks again by itself when its URI changed while a render
-// had taken it out of the page, or when a render cut a question short.
-const RELATED_SCRIPT="/api/family/related.js";
-const relatedKept={project:{element:null,uri:""},file:{element:null,uri:""}};
-function relatedElement(place,uri) {
-  if(!globalThis.customElements?.get("hoard-related")&&!document.querySelector(`script[src="${RELATED_SCRIPT}"]`)&&document.head){const s=document.createElement("script");s.type="module";s.src=RELATED_SCRIPT;document.head.append(s);}
-  const kept=relatedKept[place];
-  if(!kept.element){kept.element=document.createElement("hoard-related");kept.element.setAttribute("lang","es");kept.element.setAttribute("limit","6");}
-  if(kept.uri!==uri){kept.uri=uri;kept.element.setAttribute("uri",uri);}
-  return kept.element;
+const RELATED_SCRIPT = "/api/family/related.js";
+const relatedKept = new Map();
+function relatedElement(kind, uri, title, privateItem) {
+  if (!globalThis.customElements?.get("hoard-related") &&
+      !document.querySelector('script[src="' + RELATED_SCRIPT + '"]') && document.head) {
+    const script = node("script");
+    script.type = "module";
+    script.src = RELATED_SCRIPT;
+    document.head.append(script);
+  }
+  if (!relatedKept.has(kind)) {
+    const element = node("hoard-related");
+    element.setAttribute("limit", "6");
+    relatedKept.set(kind, element);
+  }
+  const element = relatedKept.get(kind);
+  const attrs = {uri, "item-title":title, lang:familyLanguage(), "private-label":familyWords().private};
+  for (const [name, value] of Object.entries(attrs)) {
+    if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+  }
+  if (privateItem) element.setAttribute("data-private", "");
+  else element.removeAttribute("data-private");
+  return element;
 }
-// «Enlaces de la familia»: a hoard://<app>/<type>/<id> written in a project's goal, a file's card or an anchor's
-// comments becomes a link «app · título» that opens the exact place in its app. The shared script (served by this
-// server at /api/family/uri-links.js; resolve, describe and open go through /api/family/open with the session) watches
-// #main once, so every render (replaceChildren) is linked again; fields, buttons and [data-hoard-links="off"] are left alone.
+
 function familyLinks() {
-  import("/api/family/uri-links.js").then(module=>{const links=module.hoardLinks||globalThis.hoardLinks;const main=$("#main");if(links&&main)links.enhance(main,{lang:"es"});}).catch(()=>{});
+  import("/api/family/uri-links.js").then(module => {
+    const main = $("#main");
+    const handle = (module.hoardLinks || globalThis.hoardLinks).enhance(main);
+    const openRelated = event => {
+      if ((event.type === "auxclick" && event.button !== 1) ||
+          (event.type === "click" && event.button !== 0)) return;
+      const link = event.composedPath().find(el => el.tagName === "A" &&
+        el.getRootNode().host?.localName === "hoard-related" && el.dataset.uri);
+      if (!link) return;
+      event.preventDefault();
+      event.stopPropagation();
+      link.setAttribute("data-hoard-uri", link.dataset.uri);
+      const item = link.getRootNode().host.data?.items?.find(item => item.uri === link.dataset.uri);
+      if (item?.locator) link.setAttribute("data-hoard-locator", item.locator);
+      handle.open(link, {tab:event.ctrlKey || event.metaKey || event.button === 1});
+    };
+    main.addEventListener("click", openRelated, true);
+    main.addEventListener("auxclick", openRelated, true);
+  }).catch(() => {});
 }
-function familyRelated(project) {
-  const block=node("div",undefined,"family-related");block.append(relatedElement("project",`hoard://atlas/project/${encodeURIComponent(project.id)}`));
+
+function familyRelated(project, file, heading = $("#project-title .project-heading")) {
+  const block = node("div", undefined, "family-related");
+  const kind = file ? "file" : "project";
+  const related = relatedElement(kind, familyUri(kind, (file || project).id), file ? file.title : project.name,
+    project.state === "archived");
+  block.id = kind + "-related";
+  block.tabIndex = -1;
+  const shortcut = button("", () => {
+    block.focus({preventScroll:true});
+    block.scrollIntoView({block:"start"});
+  }, "quiet related-shortcut");
+  shortcut.setAttribute("aria-controls", block.id);
+  const hint = node("p", "", "muted related-hint");
+  hint.setAttribute("role", "status");
+  let timer;
+  function update() {
+    if (timer !== undefined) clearTimeout(timer);
+    const count = related.state === "ready" ? related.data?.items?.length : 0;
+    shortcut.hidden = !count;
+    if (count) shortcut.textContent = familyWords().related + " (" + count + ")";
+    hint.textContent = related.state === "unavailable" && related.data?.reason === "memory_unavailable" ?
+      familyWords().stopped : "";
+    if (related.state === "loading") timer = setTimeout(() => {
+      if (block.isConnected) hint.textContent = familyWords().waiting;
+    }, 2000);
+  }
+  block.addEventListener("hoard-related-state", update);
+  block.append(related, hint);
+  if (heading) heading.append(shortcut);
+  update();
   return block;
 }
-function render(view) {const focus=captureProjectEditorFocus();const main=$("#main");main.replaceChildren();projectEditorElement=null;const p=view.project;const title=node("section",undefined,"project-title");const heading=node("div",undefined,"project-heading"),edit=button(projectEditorOpen?"Cerrar edición":"Editar proyecto",async()=>{if(projectEditorOpen){projectEditorOpen=false;if(projectEditorElement)projectEditorElement.hidden=true;edit.textContent="Editar proyecto";edit.setAttribute("aria-expanded","false");return;}projectEditorOpen=true;edit.disabled=true;const updated=await refreshInPlace();if(selected===p.id){if(updated)$("#project-edit-name")?.focus();else{projectEditorOpen=false;message("No se pudieron leer los datos del proyecto. Prueba de nuevo.",true);}}edit.disabled=false;});edit.id="edit-project";edit.setAttribute("aria-expanded",String(projectEditorOpen));heading.append(node("h2",p.name),edit);title.append(heading);if(p.goal)title.append(node("p",p.goal));if(p.state==="archived")title.append(node("p","Proyecto archivado; sus archivos se conservan.","state"));main.append(title);if(projectEditorOpen){projectEditorElement=projectEditorPanel(p);main.append(projectEditorElement);restoreProjectEditorFocus(focus);}const tabs=node("nav",undefined,"folders");tabs.setAttribute("aria-label","Vistas del proyecto");for(const [key,label] of [["files","Archivos"],["results","Resultados reutilizables"],["anchors","Anclas / Anchors"]]){const b=button(label,()=>{projectTab=key;render(view);});b.setAttribute("aria-pressed",String(projectTab===key));tabs.append(b);}main.append(tabs);if(projectTab==="results"){main.append(globalThis.atlasDerivedResults.create({view,call,message,copy}),familyRelated(p));return;}if(projectTab==="anchors"&&globalThis.atlasAnchors){main.append(globalThis.atlasAnchors.create({view,call,message,copy}),familyRelated(p));return;}main.append(referencePanel(view),searchPanel(view));const inspection=fileDetailsPanel(view);if(inspection)main.append(inspection);
+function render(view, resultId) {if(addressFile?.project_id===view.project.id&&!view.files.some(file=>file.id===addressFile.id))view={...view,files:[...view.files,addressFile]};const focus=captureProjectEditorFocus();const main=$("#main");main.replaceChildren();projectEditorElement=null;const p=view.project;const title=node("section",undefined,"project-title");title.id="project-title";title.tabIndex=-1;const heading=node("div",undefined,"project-heading"),edit=button(projectEditorOpen?"Cerrar edición":"Editar proyecto",async()=>{if(projectEditorOpen){projectEditorOpen=false;if(projectEditorElement)projectEditorElement.hidden=true;edit.textContent="Editar proyecto";edit.setAttribute("aria-expanded","false");return;}projectEditorOpen=true;edit.disabled=true;const updated=await refreshInPlace();if(selected===p.id){if(updated)$("#project-edit-name")?.focus();else{projectEditorOpen=false;message("No se pudieron leer los datos del proyecto. Prueba de nuevo.",true);}}edit.disabled=false;});edit.id="edit-project";edit.setAttribute("aria-expanded",String(projectEditorOpen));const actions=node("div",undefined,"form-actions");actions.append(button(familyWords().copy,()=>copyAddress(familyUri("project",p.id))),edit);heading.append(node("h2",p.name),actions);title.append(heading);if(p.goal)title.append(node("p",p.goal));if(p.state==="archived")title.append(node("p","Proyecto archivado; sus archivos se conservan.","state"));main.append(title);if(projectEditorOpen){projectEditorElement=projectEditorPanel(p);main.append(projectEditorElement);restoreProjectEditorFocus(focus);}const tabs=node("nav",undefined,"folders");tabs.setAttribute("aria-label","Vistas del proyecto");for(const [key,label] of [["files","Archivos"],["results","Resultados reutilizables"],["anchors",globalThis.atlasAnchors?.tab || "Anclas"]]){const b=button(label,()=>{projectTab=key;render(view);});b.setAttribute("aria-pressed",String(projectTab===key));tabs.append(b);}main.append(tabs);if(projectTab==="results"){main.append(globalThis.atlasDerivedResults.create({view,call,message,copy,copyAddress,resultId,markArrival,showAddressError}),familyRelated(p));return;}if(projectTab==="anchors"&&globalThis.atlasAnchors){main.append(globalThis.atlasAnchors.create({view,call,message,copy:copyAddress,markArrival,showAddressError}),familyRelated(p));return;}main.append(referencePanel(view),searchPanel(view));const inspection=fileDetailsPanel(view);if(inspection)main.append(inspection);
 const folders=node("nav",undefined,"folders");folders.setAttribute("aria-label","Carpetas del proyecto");for(const [key,label] of [["shared","Compartidos"],...p.members.map(a=>[a,appName(a)])]){const b=button(label,()=>{area=key;render(view);});b.setAttribute("aria-pressed",String(area===key));folders.append(b);}main.append(folders);
 const folder=area==="shared"?p.shared_path:p.hoard_paths[area];const location=node("section",undefined,"location");location.setAttribute("aria-label","Ruta de la carpeta seleccionada");location.append(node("p",folder,"path"),button("Copiar ruta",()=>copy(folder)));main.append(location);
 main.append(fileRegistrationPanel(view));
 const prefix=area==="shared"?"shared/":`hoards/${area}/`;const files=view.files.filter(f=>(f.relative_path || "").startsWith(prefix));if(files.length){const wrap=node("div",undefined,"table-wrap"),table=node("table"),head=node("thead"),hr=node("tr");for(const h of ["Archivo","Registrado por","Acceso"])hr.append(node("th",h));head.append(hr);table.append(head);const body=node("tbody");for(const f of files){const row=node("tr"),name=node("td"),line=node("div",undefined,"file-name");const details=node("div");details.append(node("strong",f.title),node("p",f.relative_path));if(!f.exists)details.append(node("p","El archivo no está en su ruta. Comprueba si lo has movido.","state"));line.append(icon(),details);name.append(line);const app=node("td",appName(f.app),"muted"),access=node("td");access.className="file-row-actions";access.append(button("Copiar ruta",()=>copy(f.path)));access.append(button("Ver detalles",()=>openFileDetails(f,view)));row.append(name,app,access);body.append(row);}table.append(body);wrap.append(table);main.append(wrap);}else{const empty=node("section",undefined,"folder-empty");empty.append(node("h3","Esta carpeta está lista para usar"),node("p","Guarda aquí un PNG, un documento o el proyecto nativo de tu aplicación. Después regístralo para que los demás Hoards puedan encontrarlo."));main.append(empty);}
 main.append(globalThis.atlasExternalReferences.create({view,call,copy,refresh:refreshInPlace}));
-const members=node("section",undefined,"members");members.append(node("h3","Trabajan en este proyecto"),node("p",p.members.map(appName).join(" · ")),node("p","Los archivos compartidos son originales de trabajo. Si los editas en otra aplicación, el cambio se ve en la misma ruta."));main.append(members,familyRelated(p));}
-async function refresh() {try{const status=await api("/api/status");projects=status.projects;$("#disk-root").textContent=status.root;projectNavigation();await openAddress();if(projects.length&&!selected)selected=projects[0].id;if(selected){projectNavigation();await showProject();}}catch(e){message("No se pudo leer el disco compartido. "+e.message,true);}}
+const members=node("section",undefined,"members");members.append(node("h3","Trabajan en este proyecto"),node("p",p.members.map(appName).join(" · ")),node("p","Los archivos compartidos son originales de trabajo. Si los editas en otra aplicación, el cambio se ve en la misma ruta."));main.append(members);if(!inspection)main.append(familyRelated(p));}
+async function refresh() {try{const status=await api("/api/status");projects=status.projects;$("#disk-root").textContent=status.root;projectNavigation();if(await openAddress())return;if(projects.length&&!selected)selected=projects[0].id;if(selected){projectNavigation();await showProject();}}catch(e){message("No se pudo leer el disco compartido. "+e.message,true);}}
 $("#new-project").addEventListener("click",()=>{$("#create-panel").hidden=false;$("#create-form input").focus();});$("#cancel-create").addEventListener("click",()=>{$("#create-panel").hidden=true;});
 $("#create-form").addEventListener("input",e=>{delete e.currentTarget.dataset.requestId;});
 $("#create-form").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,submit=form.querySelector('[type="submit"]');submit.disabled=true;try{const values=Object.fromEntries(new FormData(form));const members=[...new Set([values.owner.trim().toLowerCase(),...values.members.split(",").map(s=>s.trim().toLowerCase()).filter(Boolean)])];form.dataset.requestId ||= crypto.randomUUID();const result=await call("project_create",{name:values.name,owner:values.owner.trim().toLowerCase(),members,sphere:values.sphere,goal:values.goal,request_id:form.dataset.requestId});selected=result.project.id;area="shared";projectEditorOpen=false;$("#create-panel").hidden=true;form.reset();delete form.dataset.requestId;message("Proyecto creado. Copia la ruta de su carpeta y empieza a guardar archivos allí.");await refresh();}catch(err){message(err.message,true);}finally{submit.disabled=false;}});

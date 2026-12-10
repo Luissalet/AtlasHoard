@@ -3,8 +3,8 @@
 (function (root) {
   const T = {
     es: {title:"Anclas", intro:"Una ancla apunta a un lugar exacto de un archivo registrado (texto, celdas, página y rectángulo de un PDF…). Atlas la fija a la revisión en que se creó y, cuando el archivo cambia, comprueba si sigue intacta, se movió, cambió o se perdió. Atlas no modifica el archivo.",
-      file:"Archivo", pickFile:"Selecciona un archivo registrado", revision:"Revisión", latest:"Última conocida", newAnchor:"Nueva ancla", close:"Cerrar", kind:"Tipo", label:"Nombre", comment:"Comentario (opcional)",
-      create:"Crear ancla", empty:"Este archivo todavía no tiene anclas.", noFile:"Elige un archivo para ver sus anclas.", retry:"Reintentar", resolve:"Abrir lugar", copy:"Copiar enlace", addComment:"Comentar",
+      tab:"Anclas", file:"Archivo", pickFile:"Selecciona un archivo registrado", revision:"Revisión", latest:"Última conocida", newAnchor:"Nueva ancla", close:"Cerrar", kind:"Tipo", label:"Nombre", comment:"Comentario (opcional)",
+      create:"Crear ancla", empty:"Este archivo todavía no tiene anclas.", noFile:"Elige un archivo para ver sus anclas.", retry:"Reintentar", resolve:"Abrir lugar", copy:"Copiar dirección", addComment:"Comentar",
       commentPh:"Añadir un comentario a la revisión actual", origin:"Creada en la revisión", history:"Historia", comments:"Comentarios", created:"Ancla creada.", resolved:"Lugar resuelto.",
       status:{intact:"Intacta", moved:"Movida", changed:"Cambiada", lost:"Perdida"}, kinds:{text:"Texto", cell:"Celdas", pdf:"PDF (página y rectángulo)", code:"Símbolo de código", image:"Región de imagen", time:"Intervalo de tiempo", mesh:"Pieza 3D"},
       fields:{quote:"Cita exacta del texto", line_start:"Línea inicial", line_end:"Línea final", ref:"Hoja y rango (Hoja1!A1:B3)", page:"Página", x0:"Izquierda (0–1)", y0:"Arriba (0–1)", x1:"Derecha (0–1)", y1:"Abajo (0–1)", symbol:"Símbolo (Clase.método)",
@@ -12,8 +12,8 @@
       hint:"Los rectángulos son proporciones de la página con el origen arriba a la izquierda.", viewable:"Se puede abrir en el archivo actual", notViewable:"Esa revisión ya no es el archivo en disco",
       staleStatus:"Pendiente de comprobar", staleLocation:"La ubicación sigue pendiente de comprobar en esta revisión"},
     en: {title:"Anchors", intro:"An anchor points to an exact place inside a registered file (text, cells, a PDF page and rectangle…). Atlas pins it to the revision it was made on and, when the file changes, checks whether it is still intact, moved, changed or lost. Atlas never edits the file.",
-      file:"File", pickFile:"Select a registered file", revision:"Revision", latest:"Latest known", newAnchor:"New anchor", close:"Close", kind:"Type", label:"Name", comment:"Comment (optional)",
-      create:"Create anchor", empty:"This file has no anchors yet.", noFile:"Choose a file to see its anchors.", retry:"Retry", resolve:"Open place", copy:"Copy link", addComment:"Comment",
+      tab:"Anchors", file:"File", pickFile:"Select a registered file", revision:"Revision", latest:"Latest known", newAnchor:"New anchor", close:"Close", kind:"Type", label:"Name", comment:"Comment (optional)",
+      create:"Create anchor", empty:"This file has no anchors yet.", noFile:"Choose a file to see its anchors.", retry:"Retry", resolve:"Open place", copy:"Copy address", addComment:"Comment",
       commentPh:"Add a comment on the current revision", origin:"Made on revision", history:"History", comments:"Comments", created:"Anchor created.", resolved:"Place resolved.",
       status:{intact:"Intact", moved:"Moved", changed:"Changed", lost:"Lost"}, kinds:{text:"Text", cell:"Cells", pdf:"PDF (page and rectangle)", code:"Code symbol", image:"Image region", time:"Time range", mesh:"3D part"},
       fields:{quote:"Exact quote", line_start:"First line", line_end:"Last line", ref:"Sheet and range (Sheet1!A1:B3)", page:"Page", x0:"Left (0–1)", y0:"Top (0–1)", x1:"Right (0–1)", y1:"Bottom (0–1)", symbol:"Symbol (Class.method)",
@@ -21,7 +21,7 @@
       hint:"Rectangles are page fractions with the origin at the top left.", viewable:"Can be opened in the current file", notViewable:"That revision is no longer the file on disk",
       staleStatus:"Check pending", staleLocation:"The location still needs to be checked in this revision"}
   };
-  const lang = (typeof navigator !== "undefined" && /^en/i.test(navigator.language || "")) ? "en" : "es";
+  const lang = (typeof document !== "undefined" && /^en/i.test(document.documentElement?.lang || "")) ? "en" : "es";
   const t = T[lang];
   const FORMS = {text:["quote", "line_start", "line_end"], cell:["ref"], pdf:["page", "x0", "y0", "x1", "y1"], code:["symbol"], image:["x", "y", "w", "h"], time:["start", "end"], mesh:["node", "faces"]};
   const drafts = new Map();
@@ -53,7 +53,7 @@
     return String(l.node ?? l.node_index);
   }
 
-  function create({view, call, message, copy}) {
+  function create({view, call, message, copy, markArrival, showAddressError}) {
     const p = view.project, panel = el("section", undefined, "anchor-panel");
     let draft = drafts.get(p.id);
     if (!draft) {draft = {file_id:"", revision:"", open:false, kind:"text", values:{}, label:"", comment:""};drafts.set(p.id, draft);}
@@ -105,30 +105,45 @@
       } catch (err) {message(err.message, true);} finally {submit.disabled = false;}
     });
 
+    let loadGeneration = 0;
     async function load() {
+      const generation = ++loadGeneration;
+      const focus = draft.focus;
       list.setAttribute("aria-busy", "true");
-      if (!draft.file_id) {list.replaceChildren(el("p", t.noFile, "folder-empty")); revSel.replaceChildren(new Option(t.latest, "")); list.removeAttribute("aria-busy"); return;}
+      if (!draft.file_id) {if (focus) {draft.focus = null; queueMicrotask(() => {if(panel.isConnected) showAddressError?.(true);});}list.replaceChildren(el("p", t.noFile, "folder-empty")); revSel.replaceChildren(new Option(t.latest, "")); list.removeAttribute("aria-busy"); return;}
       try {
         const args = {file_id:draft.file_id};
         if (draft.revision) args.revision = Number(draft.revision);
         const r = await call("anchor_list", args);
+        if (focus && !r.anchors.some(a => a.id === focus)) {
+          try {
+            const found = await call("anchor_get", {anchor_id:focus});
+            r.anchors.unshift(found.anchor);
+          } catch (error) {
+            if (error.status !== 404) throw error;
+          }
+        }
+        if (generation !== loadGeneration || panel.isConnected === false) return;
         const keep = draft.revision;
         revSel.replaceChildren(new Option(t.latest, ""));
         for (const rev of r.revisions) revSel.append(new Option(`r${rev.seq} · ${rev.revision.slice(7, 15)}`, String(rev.seq)));
         revSel.value = keep;
         list.replaceChildren();
         if (!r.anchors.length) list.append(el("p", t.empty, "folder-empty"));
-        for (const a of r.anchors) list.append(row(a));
-        // Open by URI: bring the anchor of the address into view once.
-        const wanted = draft.focus && list.querySelector?.(".anchor-focus");
-        draft.focus = null;
-        if (wanted) {wanted.scrollIntoView?.({block: "center"}); wanted.focus?.();}
-      } catch (err) {list.replaceChildren(el("p", err.message, "state"), btn(t.retry, load));}
-      finally {list.removeAttribute("aria-busy");}
+        for (const a of r.anchors) {
+          const item = row(a);
+          list.append(item);
+          if (a.id === focus) markArrival?.(item, a.label);
+        }
+        if (focus) {
+          draft.focus = null;
+          if (!r.anchors.some(a => a.id === focus)) showAddressError?.(true);
+        }
+      } catch (err) {if (generation === loadGeneration && panel.isConnected !== false) list.replaceChildren(el("p", err.message, "state"), btn(t.retry, load));}
+      finally {if (generation === loadGeneration) list.removeAttribute("aria-busy");}
     }
     function row(a) {
       const item = el("article", undefined, "anchor-item"), top = el("div", undefined, "derived-heading");
-      if (draft.focus && a.id === draft.focus) {item.className += " anchor-focus"; item.setAttribute("aria-current", "true"); item.tabIndex = -1;}
       const badge = el("span"), revision = el("p", undefined, "muted");
       const location = el("p", undefined, "path"), detail = el("p", undefined, "muted");
       function updateSummary(anchor) {
@@ -163,8 +178,8 @@
       item.append(actions, out);
       return item;
     }
-    fileSel.addEventListener("change", () => {draft.file_id = fileSel.value; draft.revision = ""; return load();});
-    revSel.addEventListener("change", () => {draft.revision = revSel.value; return load();});
+    fileSel.addEventListener("change", () => {draft.file_id = fileSel.value; draft.revision = ""; draft.focus = null; return load();});
+    revSel.addEventListener("change", () => {draft.revision = revSel.value; draft.focus = null; return load();});
     panel.append(controls, form, list);
     load();
     return panel;
@@ -174,5 +189,5 @@
     const draft = drafts.get(projectId) || {file_id:"", revision:"", open:false, kind:"text", values:{}, label:"", comment:""};
     draft.file_id = fileId; draft.revision = ""; draft.focus = anchorId; drafts.set(projectId, draft);
   }
-  root.atlasAnchors = {create, selectorFrom, place, focus};
+  root.atlasAnchors = {create, selectorFrom, place, focus, tab:t.tab};
 })(globalThis);

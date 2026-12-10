@@ -61,6 +61,8 @@ def catalogue():
          {**PROJECT, "id": field()}, ["project_id", "id"], False),
         ("atlas_reference_set_keep", "Keep each available revision in a saved reference set. Returns a per-file outcome.",
          {**PROJECT, "id": field()}, ["project_id", "id"], False),
+        ("atlas_reference_set_check", "Check the live originals of a saved set against their saved revisions. Returns each original's state and its current revision link when available.",
+         {**PROJECT, "id": field()}, ["project_id", "id"], False),
         ("atlas_reference_set_bundle", "Get a ZIP download URL for a saved reference set. The manifest lists its exact revisions and any unavailable bytes.",
          {**PROJECT, "id": field()}, ["project_id", "id"], True),
         ("atlas_result_bundle", "Get the ZIP download URL for a recorded result, its exact output and source revisions, and a recipe manifest.",

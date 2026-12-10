@@ -1729,7 +1729,7 @@
       details.open = open;
       details.append(node("summary", saved.name));
       const files = node("ol");
-      const fileStates = [];
+      const fileStates = [], originalStates = [];
       for (const file of saved.files) {
         const link = node("a", file.title);
         link.href = file.view_url;
@@ -1738,7 +1738,10 @@
         if (!file.present_when_saved) item.append(node("p", tr("Revisión no disponible al guardar.", "Revision unavailable when saved."), "muted"));
         const state = node("span", undefined, "muted");
         fileStates.push(state);
-        item.append(state);
+        const original = node("p", undefined, "muted");
+        original.hidden = true;
+        originalStates.push(original);
+        item.append(state, original);
         files.append(item);
       }
       const actions = node("div", undefined, "reference-actions");
@@ -1746,7 +1749,44 @@
       const remove = node("button", tr("Quitar conjunto", "Remove set"), "quiet");
       const download = node("button", tr("Descargar conjunto en ZIP", "Download set as ZIP"), "quiet");
       const keep = node("button", tr("Conservar revisiones del conjunto", "Keep set revisions"), "quiet");
-      copySet.type = download.type = keep.type = remove.type = "button";
+      const check = node("button", tr("Comprobar conjunto con los originales", "Check set against originals"), "quiet");
+      copySet.type = download.type = keep.type = check.type = remove.type = "button";
+      const comparison = node("p", undefined, "reference-feedback");
+      comparison.setAttribute("role", "status");
+      check.addEventListener("click", async () => {
+        check.disabled = true;
+        comparison.textContent = tr("Comprobando originales…", "Checking originals…");
+        originalStates.forEach(state => { state.hidden = true; });
+        try {
+          const result = await call("reference_set_check", {project_id:projectId, id:saved.id});
+          const messages = {
+            unchanged:tr("Original sin cambios.", "Original unchanged."),
+            changed:tr("Original modificado.", "Original changed."),
+            missing:tr("Original ausente.", "Original missing."),
+            unavailable:tr("No se pudo leer el original.", "Could not read the original."),
+          };
+          const counts = {unchanged:0, changed:0, missing:0, unavailable:0};
+          result.files.forEach((file, index) => {
+            counts[file.state]++;
+            const state = originalStates[index];
+            state.textContent = messages[file.state];
+            if (file.state === "changed") {
+              const link = node("a", tr("Abrir revisión actual", "Open current revision"));
+              link.href = file.current.view_url;
+              state.append(" ", link);
+            }
+            state.hidden = false;
+          });
+          comparison.textContent = tr(
+            `Modificados (${counts.changed}) · Ausentes (${counts.missing}) · Sin cambios (${counts.unchanged})`,
+            `Changed (${counts.changed}) · Missing (${counts.missing}) · Unchanged (${counts.unchanged})`);
+          if (counts.unavailable) comparison.textContent += tr(` · Sin comprobar (${counts.unavailable})`, ` · Unchecked (${counts.unavailable})`);
+        } catch {
+          comparison.textContent = tr("No se pudieron comprobar los originales.", "Could not check the originals.");
+        } finally {
+          check.disabled = false;
+        }
+      });
       const retention = node("p", undefined, "reference-feedback");
       retention.setAttribute("role", "status");
       keep.addEventListener("click", async () => {
@@ -1794,8 +1834,8 @@
       });
       const address = new URL(saved.view_url, globalThis.location.href).href;
       const copyLink = copyAddressButton(address, feedback, tr("Copiar enlace al conjunto", "Copy set link"));
-      actions.append(keep, copyLink, copySet, download, remove);
-      details.append(files, actions, retention);
+      actions.append(check, keep, copyLink, copySet, download, remove);
+      details.append(files, actions, comparison, retention);
       row.append(details);
       return row;
     }

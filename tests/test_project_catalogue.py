@@ -2070,6 +2070,48 @@ def test_share_and_open_the_exact_reference_set(catalogue, headless):
     page.close()
 
 
+def test_check_a_reference_set_against_its_live_originals(catalogue, headless):
+    import hashlib
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic original checks"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    originals = {}
+    for name in ("changed.txt", "missing.txt", "same.txt"):
+        (folder / name).write_bytes(f"Initial {name}".encode())
+        originals[name] = store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"]
+    saved = store.dispatch("atlas_reference_set_save", {
+        **args, "name": "Comprobar conjunto sintético", "file_ids": [file["id"] for file in originals.values()],
+    })["set"]
+    new_bytes = b"New bytes in the original"
+    (folder / "changed.txt").write_bytes(new_bytes)
+    (folder / "missing.txt").unlink()
+    current_hash = "sha256:" + hashlib.sha256(new_bytes).hexdigest()
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + saved["view_url"])
+    panel = page.get_by_text(saved["name"], exact=True).locator("..")
+    panel.get_by_role("button", name="Comprobar conjunto con los originales", exact=True).click()
+    panel.get_by_text("Modificados (1) · Ausentes (1) · Sin cambios (1)", exact=True).wait_for()
+    historical = panel.get_by_role("link", name="changed.txt", exact=True)
+    assert historical.get_attribute("href") == saved["files"][0]["view_url"]
+    assert historical.locator("..").get_by_role("link", name="Abrir revisión actual", exact=True).get_attribute("href") == (
+        "/?" + urlencode({"file": originals["changed.txt"]["id"], "revision": current_hash})
+    )
+    panel.get_by_text("Original ausente.", exact=True).wait_for()
+    panel.get_by_text("Original sin cambios.", exact=True).wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    checked = mcp_call(base, token, "atlas_reference_set_check", {**args, "id": saved["id"]})["files"]
+    assert [entry["state"] for entry in checked] == ["changed", "missing", "unchanged"]
+    assert checked[0]["current"]["revision"] == current_hash and checked[1]["current"] is None
+    assert [entry["revision"] for entry in checked] == [file["revision"] for file in originals.values()]
+    assert mcp_call(base, token, "atlas_reference_set_get", {**args, "id": saved["id"]})["set"] == saved
+    page.close()
+
+
 def test_keep_a_saved_sets_available_revisions_in_one_action(catalogue, headless):
     store, base, token = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Synthetic retained set"})["project"]

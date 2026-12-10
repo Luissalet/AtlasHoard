@@ -90,6 +90,31 @@ class ReferenceSets:
                               "present_when_saved": available})
             return self._write_reference_set(project["id"], name, files)
 
+    def reference_set_check(self, args, caller):
+        caller = app_id(caller)
+        with self._lock, self.db:
+            saved, project = self._reference_set_record(args, caller)
+            originals, files = {}, []
+            for reference in saved["files"]:
+                file_id = reference["uri"].rsplit("/", 1)[-1]
+                if file_id not in originals:
+                    registered, _ = self._file(file_id, caller, project["id"])
+                    try:
+                        originals[file_id] = self._refresh(registered, project)
+                    except FileNotFoundError:
+                        originals[file_id] = {"state": "missing"}
+                    except (OSError, StoreError):
+                        originals[file_id] = {"state": "unavailable"}
+                original = originals[file_id]
+                state = original["state"]
+                current = None
+                if state == "available":
+                    revision = original["revision"]
+                    state = "unchanged" if revision == reference["revision"] else "changed"
+                    current = {"revision": revision, "view_url": self._revision_view_url(file_id, revision)}
+                files.append({**reference, "state": state, "current": current})
+            return {"ok": True, "id": saved["id"], "files": files}
+
     def reference_set_keep(self, args, caller):
         saved, _ = self._reference_set_record(args, caller)
         files = []

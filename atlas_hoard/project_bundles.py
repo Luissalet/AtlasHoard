@@ -50,6 +50,31 @@ class ProjectBundles:
             archive.writestr("atlas-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
         return self._bundle_filename(project["name"])
 
+    def reference_set_bundle(self, args, caller):
+        saved, project = self._reference_set_record(args, caller)
+        query = urlencode({"project_id": project["id"], "set_id": saved["id"]})
+        return {"ok": True, "download_url": f"{PROJECT_BUNDLE_PATH}?{query}",
+                "filename": self._bundle_filename(saved["name"]), "file_count": len(saved["files"])}
+
+    def write_reference_set_bundle(self, args, caller, stream):
+        caller = app_id(caller)
+        saved, project = self._reference_set_record(args, caller)
+        manifest = {
+            "project": {"uri": f"hoard://atlas/project/{project['id']}", "title": project["name"]},
+            "set": {key: saved[key] for key in ("id", "name", "created")},
+            "files": [],
+        }
+        with ZipFile(stream, "w", compression=ZIP_DEFLATED, compresslevel=3) as archive:
+            for index, file in enumerate(saved["files"], start=1):
+                file_id = file["uri"].rsplit("/", 1)[-1]
+                reference = {"id": file_id, "revision": file["revision"]}
+                entry = self._bundle_revision(archive, project, reference, caller,
+                                              role="reference", folder=f"files/{index}")
+                manifest["files"].append({**entry, "title": file["title"], "view_url": file["view_url"],
+                                          "present_when_saved": file["present_when_saved"]})
+            archive.writestr("atlas-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+        return self._bundle_filename(saved["name"])
+
     def result_bundle(self, args, caller):
         record, _, output = self._result_record(args.get("result_id"), app_id(caller))
         return {"ok": True, "download_url": PROJECT_BUNDLE_PATH + "?" + urlencode({"result_id": record["id"]}),
@@ -65,13 +90,15 @@ class ProjectBundles:
         }
         original = {"id": output["id"], "revision": record["output_revision"]}
         with ZipFile(stream, "w", compression=ZIP_DEFLATED, compresslevel=3) as archive:
-            manifest["files"].append(self._bundle_revision(archive, project, original, "output", caller))
+            manifest["files"].append(self._bundle_revision(archive, project, original, caller,
+                                                           role="output", folder="output"))
             for source in json.loads(record["sources"]):
-                manifest["files"].append(self._bundle_revision(archive, project, source, "source", caller))
+                manifest["files"].append(self._bundle_revision(archive, project, source, caller,
+                                                               role="source", folder=f"sources/{source['id']}"))
             archive.writestr("atlas-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
         return self._bundle_filename(output["title"])
 
-    def _bundle_revision(self, archive, project, reference, role, caller):
+    def _bundle_revision(self, archive, project, reference, caller, *, role, folder):
         file_id, revision = reference["id"], reference["revision"]
         with self._lock:
             file, _ = self._file(file_id, caller, project["id"])
@@ -99,7 +126,6 @@ class ProjectBundles:
             except OSError:
                 return {**entry, "state": "unavailable"}
             staging.seek(0)
-            folder = "output" if role == "output" else f"sources/{file_id}"
             name = f"{folder}/{filename}"
             with archive.open(name, "w", force_zip64=True) as member:
                 copyfileobj(staging, member, length=64 * 1024)

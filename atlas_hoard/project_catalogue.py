@@ -95,6 +95,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             "atlas_reference_sets": self.reference_sets,
             "atlas_reference_set_save": self.reference_set_save,
             "atlas_reference_set_remove": self.reference_set_remove,
+            "atlas_reference_set_bundle": self.reference_set_bundle,
             "atlas_result_bundle": self.result_bundle,
             "atlas_result_keep": self.result_keep,
             "atlas_result_lineage_publish": self.result_lineage_publish,

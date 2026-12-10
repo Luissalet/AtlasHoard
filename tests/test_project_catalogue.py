@@ -1872,6 +1872,56 @@ def test_save_and_reopen_an_ordered_reference_set(catalogue, headless):
     page.close()
 
 
+def test_download_a_saved_set_at_exact_revisions(catalogue, headless):
+    from zipfile import ZipFile
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic exact selection"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    originals = {"current.txt": b"Current text", "unkept.csv": b"Original table", "kept.txt": b"Kept text"}
+    files = {}
+    for name, content in originals.items():
+        (folder / name).write_bytes(content)
+        files[name] = store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"]
+    ordered = ["kept.txt", "unkept.csv", "current.txt"]
+    kept = files["kept.txt"]
+    store.dispatch("atlas_file_revision_keep", {"file_id": kept["id"], "revision": kept["revision"]})
+    saved = store.dispatch("atlas_reference_set_save", {
+        **args, "name": "Synthetic archive", "file_ids": [files[name]["id"] for name in ordered],
+    })["set"]
+    for name in ("kept.txt", "unkept.csv"):
+        (folder / name).write_bytes(b"Changed original")
+        store.dispatch("atlas_file_resolve", {"file_id": files[name]["id"]})
+
+    descriptor = mcp_call(base, token, "atlas_reference_set_bundle", {**args, "id": saved["id"]})
+    assert descriptor["file_count"] == 3
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES", accept_downloads=True)
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_text("Preparar referencias", exact=True).click()
+    page.get_by_text(saved["name"], exact=True).click()
+    with page.expect_download() as downloaded:
+        page.get_by_role("button", name="Descargar conjunto en ZIP", exact=True).click()
+    download = downloaded.value
+    assert download.url == base + descriptor["download_url"]
+    assert download.suggested_filename == descriptor["filename"]
+    with ZipFile(download.path()) as archive:
+        manifest = json.loads(archive.read("atlas-manifest.json"))
+        assert manifest["set"]["id"] == saved["id"] and manifest["set"]["name"] == saved["name"]
+        assert [entry["title"] for entry in manifest["files"]] == ordered
+        for expected, entry in zip(saved["files"], manifest["files"], strict=True):
+            assert entry["revision"] == expected["revision"] and entry["view_url"] == expected["view_url"]
+            if entry["title"] == "unkept.csv":
+                assert entry["state"] == "revision_unavailable" and "entry" not in entry
+            else:
+                assert entry["state"] == "included"
+                assert archive.read(entry["entry"]) == originals[entry["title"]]
+        assert archive.namelist() == ["files/1/kept.txt", "files/3/current.txt", "atlas-manifest.json"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_download_the_reference_selection_as_a_zip_with_an_exact_manifest(catalogue, headless):
     import hashlib
     from zipfile import ZipFile

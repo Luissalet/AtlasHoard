@@ -1674,7 +1674,10 @@
       const actions = node("div", undefined, "reference-actions");
       const copySet = node("button", tr("Copiar conjunto en JSON", "Copy set as JSON"), "quiet");
       const remove = node("button", tr("Quitar conjunto", "Remove set"), "quiet");
-      copySet.type = remove.type = "button";
+      const download = node("button", tr("Descargar conjunto en ZIP", "Download set as ZIP"), "quiet");
+      copySet.type = download.type = remove.type = "button";
+      download.addEventListener("click", () => downloadArchive(download, feedback, call,
+        "reference_set_bundle", {project_id:projectId, id:saved.id}));
       copySet.addEventListener("click", async () => {
         try {
           await navigator.clipboard.writeText(JSON.stringify(saved, null, 2));
@@ -1694,7 +1697,7 @@
           feedback.textContent = tr("No se pudo quitar el conjunto.", "Could not remove the set.");
         }
       });
-      actions.append(copySet, remove);
+      actions.append(copySet, download, remove);
       details.append(files, actions);
       row.append(details);
       return row;

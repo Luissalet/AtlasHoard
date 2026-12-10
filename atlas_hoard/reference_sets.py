@@ -4,7 +4,7 @@ import json
 import secrets
 import time
 
-from .store import app_id, canonical, text
+from .store import StoreError, app_id, canonical, text
 
 
 class ReferenceSets:
@@ -16,6 +16,17 @@ class ReferenceSets:
     @staticmethod
     def _reference_set(row):
         return {**dict(row), "files": json.loads(row["files"])}
+
+    def _reference_set_record(self, args, caller):
+        with self._lock:
+            project = self._project(args.get("project_id"), app_id(caller))
+            row = self.db.execute(
+                "SELECT * FROM reference_sets WHERE project_id=? AND id=?",
+                (project["id"], args.get("id")),
+            ).fetchone()
+            if row is None:
+                raise StoreError("reference set not found", 404)
+            return self._reference_set(row), project
 
     def reference_sets(self, args, caller):
         with self._lock:

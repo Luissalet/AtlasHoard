@@ -82,8 +82,13 @@ def make_server(store, token, port=0):
             with TemporaryFile() as output:
                 try:
                     result_id = params.get("result_id", [None])[0]
+                    set_id = params.get("set_id", [None])[0]
                     if result_id:
                         filename = store.write_result_bundle(result_id, caller, output)
+                    elif set_id:
+                        filename = store.write_reference_set_bundle(
+                            {"project_id": args["project_id"], "id": set_id}, caller, output,
+                        )
                     else:
                         filename = store.write_project_bundle(args, caller, output)
                 except StoreError as exc:

@@ -1687,19 +1687,48 @@
       details.open = open;
       details.append(node("summary", saved.name));
       const files = node("ol");
+      const fileStates = [];
       for (const file of saved.files) {
         const link = node("a", file.title);
         link.href = file.view_url;
         const item = node("li");
         item.append(link);
-        if (!file.present_when_saved) item.append(node("p", tr("Ausente al guardar.", "Missing when saved."), "muted"));
+        if (!file.present_when_saved) item.append(node("p", tr("Revisión no disponible al guardar.", "Revision unavailable when saved."), "muted"));
+        const state = node("span", undefined, "muted");
+        fileStates.push(state);
+        item.append(state);
         files.append(item);
       }
       const actions = node("div", undefined, "reference-actions");
       const copySet = node("button", tr("Copiar conjunto en JSON", "Copy set as JSON"), "quiet");
       const remove = node("button", tr("Quitar conjunto", "Remove set"), "quiet");
       const download = node("button", tr("Descargar conjunto en ZIP", "Download set as ZIP"), "quiet");
-      copySet.type = download.type = remove.type = "button";
+      const keep = node("button", tr("Conservar revisiones del conjunto", "Keep set revisions"), "quiet");
+      copySet.type = download.type = keep.type = remove.type = "button";
+      const retention = node("p", undefined, "reference-feedback");
+      retention.setAttribute("role", "status");
+      keep.addEventListener("click", async () => {
+        keep.disabled = true;
+        retention.textContent = tr("Conservando revisiones…", "Keeping revisions…");
+        try {
+          const result = await call("reference_set_keep", {project_id:projectId, id:saved.id});
+          const messages = {
+            kept:tr("Conservada.", "Kept."),
+            revision_unavailable:tr("Bytes de la revisión no disponibles.", "Revision bytes unavailable."),
+            unavailable:tr("No se pudo conservar.", "Could not keep."),
+          };
+          result.files.forEach((file, index) => {
+            fileStates[index].textContent = " · " + messages[file.state];
+          });
+          const kept = result.files.filter(file => file.state === "kept").length;
+          retention.textContent = tr(`Revisiones conservadas: ${kept} de ${result.files.length}.`,
+            `Revisions kept: ${kept} of ${result.files.length}.`);
+        } catch {
+          retention.textContent = tr("No se pudieron conservar las revisiones.", "Could not keep the revisions.");
+        } finally {
+          keep.disabled = false;
+        }
+      });
       download.addEventListener("click", () => downloadArchive(download, feedback, call,
         "reference_set_bundle", {project_id:projectId, id:saved.id}));
       copySet.addEventListener("click", async () => {
@@ -1723,8 +1752,8 @@
       });
       const address = new URL(saved.view_url, globalThis.location.href).href;
       const copyLink = copyAddressButton(address, feedback, tr("Copiar enlace al conjunto", "Copy set link"));
-      actions.append(copyLink, copySet, download, remove);
-      details.append(files, actions);
+      actions.append(keep, copyLink, copySet, download, remove);
+      details.append(files, actions, retention);
       row.append(details);
       return row;
     }

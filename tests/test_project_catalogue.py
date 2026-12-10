@@ -1964,6 +1964,47 @@ def test_share_and_open_the_exact_reference_set(catalogue, headless):
     page.close()
 
 
+def test_keep_a_saved_sets_available_revisions_in_one_action(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic retained set"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    originals = {"notes.txt": b"First notes", "outline.txt": b"First outline", "changed.txt": b"Earlier example"}
+    files = {}
+    for name, content in originals.items():
+        (folder / name).write_bytes(content)
+        files[name] = store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"]
+    saved = store.dispatch("atlas_reference_set_save", {
+        **args, "name": "Conjunto sintético", "file_ids": [file["id"] for file in files.values()],
+    })["set"]
+    (folder / "changed.txt").write_bytes(b"Later example")
+    store.dispatch("atlas_file_resolve", {"file_id": files["changed.txt"]["id"]})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + saved["view_url"])
+    panel = page.get_by_text(saved["name"], exact=True).locator("..")
+    panel.get_by_role("button", name="Conservar revisiones del conjunto", exact=True).click()
+    panel.get_by_text("Revisiones conservadas: 2 de 3.", exact=True).wait_for()
+    missing = panel.get_by_role("link", name="changed.txt", exact=True).locator("..")
+    assert missing.get_by_text("Bytes de la revisión no disponibles.", exact=False).is_visible()
+
+    for name in ("notes.txt", "outline.txt"):
+        (folder / name).write_bytes(b"Later rewrite")
+        store.dispatch("atlas_file_resolve", {"file_id": files[name]["id"]})
+    retained = mcp_call(base, token, "atlas_reference_set_keep", {**args, "id": saved["id"]})
+    assert [(file["title"], file["state"]) for file in retained["files"]] == [
+        ("notes.txt", "kept"), ("outline.txt", "kept"), ("changed.txt", "revision_unavailable"),
+    ]
+    for name in ("notes.txt", "outline.txt"):
+        file = files[name]
+        revision = urlencode({"revision": file["revision"]})
+        download = page.request.get(f"{base}/api/files/{file['id']}/download?{revision}")
+        assert download.ok and download.body() == originals[name]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_download_a_saved_set_at_exact_revisions(catalogue, headless):
     from zipfile import ZipFile
 

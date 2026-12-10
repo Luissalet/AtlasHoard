@@ -60,6 +60,19 @@ class ReferenceSets:
             row = self.db.execute("SELECT * FROM reference_sets WHERE id=?", (set_id,)).fetchone()
             return {"ok": True, "set": self._reference_set(row)}
 
+    def reference_set_keep(self, args, caller):
+        saved, _ = self._reference_set_record(args, caller)
+        files = []
+        for reference in saved["files"]:
+            file_id = reference["uri"].rsplit("/", 1)[-1]
+            try:
+                selection = self.file_revision_keep({"file_id": file_id, "revision": reference["revision"]}, caller)
+                state = "kept" if selection["kept"] else "revision_unavailable"
+            except OSError:
+                state = "unavailable"
+            files.append({**reference, "state": state})
+        return {"ok": True, "id": saved["id"], "files": files}
+
     def reference_set_remove(self, args, caller):
         with self._lock, self.db:
             project = self._project(args.get("project_id"), app_id(caller))

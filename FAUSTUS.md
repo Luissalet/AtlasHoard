@@ -31,6 +31,8 @@ A partir del identificador de un recibo, `atlas_delivery_origin_save` guarda la 
 
 `atlas_reference_set_save` guarda una selección ordenada con las huellas y los enlaces directos de la revisión observada de cada archivo. `atlas_reference_sets` recupera esos conjuntos y `atlas_reference_set_get` devuelve uno de ellos con su dirección de apertura. `atlas_reference_set_remove` retira el conjunto del catálogo. La función conserva referencias y las fichas muestran la disponibilidad de los bytes de cada revisión.
 
+`atlas_reference_set_keep` conserva los bytes de las revisiones todavía disponibles de un conjunto e indica el estado de cada referencia.
+
 `atlas_reference_set_bundle` devuelve la dirección del ZIP de un conjunto guardado. El manifiesto mantiene el orden y las huellas del conjunto. Cada archivo incluido coincide con la revisión guardada.
 
 `atlas_project_bundle` devuelve la dirección de descarga para los archivos seleccionados en un proyecto. La descarga genera un ZIP de los originales disponibles y un manifiesto con su orden, dirección y huella efectiva. El manifiesto indica también los archivos ausentes o que no se pudieron abrir.

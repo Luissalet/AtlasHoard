@@ -1587,6 +1587,108 @@
     return group;
   }
 
+  function attachReferenceSets(panel, projectId, call) {
+    const section = node("section");
+    section.lang = tr("es", "en");
+    const form = node("form", undefined, "project-filter");
+    const label = node("label", tr("Nombre del conjunto", "Set name"), "wide");
+    const name = node("input");
+    label.append(name);
+    const save = node("button", tr("Guardar conjunto de referencias", "Save reference set"), "wide");
+    save.type = "submit";
+    form.append(label, save);
+    const feedback = node("p", undefined, "reference-feedback");
+    const listing = node("p", undefined, "reference-feedback");
+    feedback.setAttribute("role", "status");
+    listing.setAttribute("role", "status");
+    const content = node("ul", undefined, "reference-list");
+    section.append(node("h3", tr("Conjuntos guardados", "Saved reference sets")), form, feedback, listing, content);
+    panel.append(section);
+    let loadId = 0;
+
+    function referenceSetRow(saved, open) {
+      const row = node("li");
+      const details = node("details");
+      details.open = open;
+      details.append(node("summary", saved.name));
+      const files = node("ol");
+      for (const file of saved.files) {
+        const link = node("a", file.title);
+        link.href = file.view_url;
+        const item = node("li");
+        item.append(link);
+        if (!file.present_when_saved) item.append(node("p", tr("Ausente al guardar.", "Missing when saved."), "muted"));
+        files.append(item);
+      }
+      const actions = node("div", undefined, "reference-actions");
+      const copySet = node("button", tr("Copiar conjunto en JSON", "Copy set as JSON"), "quiet");
+      const remove = node("button", tr("Quitar conjunto", "Remove set"), "quiet");
+      copySet.type = remove.type = "button";
+      copySet.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(JSON.stringify(saved, null, 2));
+          feedback.textContent = tr("Conjunto copiado en JSON.", "Set copied as JSON.");
+        } catch {
+          feedback.textContent = tr("No se pudo copiar el conjunto.", "Could not copy the set.");
+        }
+      });
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          await call("reference_set_remove", {project_id:projectId, id:saved.id});
+          feedback.textContent = tr("Conjunto quitado.", "Set removed.");
+          await load();
+        } catch {
+          remove.disabled = false;
+          feedback.textContent = tr("No se pudo quitar el conjunto.", "Could not remove the set.");
+        }
+      });
+      actions.append(copySet, remove);
+      details.append(files, actions);
+      row.append(details);
+      return row;
+    }
+
+    async function load(openId) {
+      const requestId = ++loadId;
+      listing.textContent = tr("Cargando conjuntos…", "Loading sets…");
+      try {
+        const response = await call("reference_sets", {project_id:projectId});
+        if (requestId !== loadId) return;
+        content.replaceChildren(...response.sets.map(saved => referenceSetRow(saved, saved.id === openId)));
+        listing.textContent = response.sets.length ? "" : tr("Todavía no hay conjuntos guardados.", "No saved sets yet.");
+      } catch {
+        if (requestId === loadId) listing.textContent = tr("No se pudieron leer los conjuntos.", "Could not load the sets.");
+      }
+    }
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const ids = referenceDrafts.get(projectId)?.ids || [];
+      if (!ids.length) {
+        feedback.textContent = tr("Añade los archivos que quieres guardar.", "Add the files you want to save.");
+        return;
+      }
+      const supplied = name.value;
+      save.disabled = true;
+      feedback.textContent = tr("Guardando conjunto…", "Saving set…");
+      try {
+        const result = await call("reference_set_save", {
+          project_id:projectId, name:supplied.trim() || tr("Conjunto de referencias", "Reference set"), file_ids:[...ids],
+        });
+        if (name.value === supplied) name.value = "";
+        feedback.textContent = tr("Conjunto guardado.", "Set saved.");
+        await load(result.set.id);
+      } catch {
+        feedback.textContent = tr("No se pudo guardar el conjunto.", "Could not save the set.");
+      } finally {
+        save.disabled = false;
+      }
+    });
+    panel.addEventListener("toggle", () => { if (panel.open) load(); });
+    if (panel.open) load();
+  }
+
   function attachProjectBundle(projectId, call) {
     const panel = document.querySelector?.(".context-references");
     if (!panel) return;
@@ -1598,6 +1700,7 @@
     status.setAttribute("role", "status");
     actions.append(button, status);
     panel.append(actions);
+    attachReferenceSets(panel, projectId, call);
 
     status.setAttribute("role", "status");
     button.addEventListener("click", () => {

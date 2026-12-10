@@ -16,6 +16,7 @@ from .file_handoffs import FileHandoffs
 from .hoard_link import fam_know, fam_open, family
 from .outgoing_deliveries import OutgoingDeliveries
 from .project_bundles import ProjectBundles
+from .reference_sets import ReferenceSets
 from .revision_copies import RevisionCopies, copy_verified
 from .store import MAX_FILE_BYTES, StoreError, Workspace, app_id, canonical, search_text, text
 
@@ -36,13 +37,14 @@ def image_preview_type(path):
     return IMAGE_PREVIEWS.get(Path(path).suffix.lower())
 
 
-class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, RevisionCopies, Workspace):
+class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, ReferenceSets, RevisionCopies, Workspace):
     def __init__(self, data_dir, root):
         super().__init__(data_dir, root)
         with self.db:
             self._init_file_handoffs()
             self._init_outgoing_deliveries()
             self._init_revision_copies()
+            self._init_reference_sets()
             self.db.execute("""CREATE TABLE IF NOT EXISTS family_references (
                 project_id TEXT NOT NULL REFERENCES projects(id),
                 uri TEXT NOT NULL, locator TEXT NOT NULL, title TEXT NOT NULL,
@@ -89,6 +91,9 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
             "atlas_catalogue_unpin": self.catalogue_unpin,
             "atlas_project_attention": self.project_attention,
             "atlas_project_bundle": self.project_bundle,
+            "atlas_reference_sets": self.reference_sets,
+            "atlas_reference_set_save": self.reference_set_save,
+            "atlas_reference_set_remove": self.reference_set_remove,
             "atlas_result_bundle": self.result_bundle,
             "atlas_result_keep": self.result_keep,
             "atlas_result_lineage_publish": self.result_lineage_publish,

@@ -1763,6 +1763,56 @@ def test_publish_the_exact_working_copy_provenance(catalogue, headless, monkeypa
     page.close()
 
 
+def test_save_and_reopen_an_ordered_reference_set(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic selection"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    files = []
+    for name in ("notes.txt", "inventory.csv"):
+        (folder / name).write_bytes(f"First revision of {name}".encode())
+        files.append(store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"])
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.goto(base + "/?project=" + project["id"])
+    summary = page.get_by_text("Preparar referencias", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    for file in reversed(files):
+        panel.get_by_label("Archivo registrado").select_option(file["id"])
+        panel.get_by_role("button", name="Añadir a la selección", exact=True).click()
+    panel.get_by_label("Nombre del conjunto").fill("Selección de revisión")
+    panel.get_by_role("button", name="Guardar conjunto de referencias", exact=True).click()
+    panel.get_by_text("Conjunto guardado.", exact=True).wait_for()
+
+    (folder / "inventory.csv").write_bytes(b"Changed inventory")
+    store.dispatch("atlas_file_resolve", {"file_id": files[1]["id"]})
+    page.reload()
+    summary.click()
+    saved = panel.get_by_text("Selección de revisión", exact=True)
+    saved.click()
+    set_panel = saved.locator("..")
+    references = mcp_call(base, token, "atlas_reference_sets", args)["sets"]
+    assert len(references) == 1
+    assert [entry["revision"] for entry in references[0]["files"]] == [file["revision"] for file in reversed(files)]
+    links = set_panel.get_by_role("link")
+    assert links.all_inner_texts() == ["inventory.csv", "notes.txt"]
+    assert links.first.get_attribute("href") == "/?" + urlencode({
+        "file": files[1]["id"], "revision": files[1]["revision"],
+    })
+    set_panel.get_by_role("button", name="Copiar conjunto en JSON", exact=True).click()
+    panel.get_by_text("Conjunto copiado en JSON.", exact=True).wait_for()
+    assert json.loads(page.evaluate("navigator.clipboard.readText()")) == references[0]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    set_panel.get_by_role("button", name="Quitar conjunto", exact=True).click()
+    panel.get_by_text("Todavía no hay conjuntos guardados.", exact=True).wait_for()
+    assert mcp_call(base, token, "atlas_reference_sets", args)["sets"] == []
+    assert (folder / "inventory.csv").read_bytes() == b"Changed inventory"
+    page.close()
+
+
 def test_download_the_reference_selection_as_a_zip_with_an_exact_manifest(catalogue, headless):
     import hashlib
     from zipfile import ZipFile

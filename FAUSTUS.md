@@ -27,6 +27,8 @@ transformaciones y no modifica los originales.
 
 `atlas_result_bundle` devuelve la dirección del ZIP de un resultado. El manifiesto registra la receta, la identidad y la huella exacta de cada archivo. Solo incluye bytes que coincidan con esas huellas y marca las revisiones no disponibles.
 
+`atlas_reference_set_save` guarda una selección ordenada con las huellas y los enlaces directos de la revisión observada de cada archivo. `atlas_reference_sets` recupera esos conjuntos y `atlas_reference_set_remove` retira el conjunto del catálogo. La función conserva referencias y las fichas muestran la disponibilidad de los bytes de cada revisión.
+
 `atlas_project_bundle` devuelve la dirección de descarga para los archivos seleccionados en un proyecto. La descarga genera un ZIP de los originales disponibles y un manifiesto con su orden, dirección y huella efectiva. El manifiesto indica también los archivos ausentes o que no se pudieron abrir.
 
 `atlas_project_handoffs` devuelve los envíos y recepciones del proyecto, con sus recibos y enlaces a las revisiones registradas. La vista del proyecto permite retomar un envío con la misma operación disponible en la ficha. La dirección del proyecto puede incluir `handoffs=all`, `handoffs=pending` o `handoffs=incoming` para abrir ese filtro.

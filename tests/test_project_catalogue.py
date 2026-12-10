@@ -1272,6 +1272,57 @@ def test_save_a_received_source_with_its_locator(catalogue, headless, monkeypatc
     page.close()
 
 
+def test_publish_the_received_revision_and_its_family_origin(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_know, fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic delivery provenance", "sphere": "work"})["project"]
+    origin = {"uri": "hoard://example/design/assembly", "locator": "part:blue panel", "revision": "design-rev-2"}
+    file, receipt = _synthetic_design_receipt(store, project, "synthetic.csv", "synthetic-published-receipt", origin)
+    (Path(project["shared_path"]) / "synthetic.csv").write_bytes(b"Changed after receiving")
+    store.dispatch("atlas_file_resolve", {"file_id": file["id"]})
+    cards, published = {}, []
+
+    def memory_get(uri, **opts):
+        return {"ok": True, "result": {"items": [cards[uri]] if uri in cards else []}}
+
+    def memory_remember(item, **opts):
+        cards[item["uri"]] = item
+        return {"ok": True}
+
+    def publish_relation(app, tool, arguments, **opts):
+        assert (app, tool) == ("mopple", "mopple_relate")
+        published.append(arguments)
+        return {"ok": True, "result": {"ok": True}}
+
+    monkeypatch.setattr(fam_know, "get", memory_get)
+    monkeypatch.setattr(fam_know, "remember", memory_remember)
+    monkeypatch.setattr(family, "call", publish_relation)
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    handoffs = page.get_by_text("Intercambios del proyecto", exact=True)
+    handoffs.click()
+    handoffs.locator("..").get_by_role("button", name="Publicar origen en la memoria", exact=True).click()
+    handoffs.locator("..").get_by_text("Origen publicado en la memoria central.", exact=True).wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    reply = mcp_call(base, token, "atlas_delivery_origin_publish", {"request_id": receipt["request_id"]})
+    assert reply == {"ok": True, "state": "linked", "from_uri": file["uri"], "to_uri": origin["uri"]}
+    assert len(published) == 2 and published[0] == published[1]
+    assert set(cards) == {file["uri"]}
+    relation = published[0]
+    assert relation["rel"] == "references" and relation["scope"] == {"sphere": "work", "project": project["id"]}
+    assert relation["source"] == {
+        "operation": "register_design_table", "origin": origin,
+        "result": {**receipt["result"], "view_url": "/?" + urlencode({
+            "file": file["id"], "revision": file["revision"],
+        })},
+    }
+    page.close()
+
+
 def test_keep_a_revision_and_download_it_after_the_original_changes(catalogue, headless):
     store, base, token = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]

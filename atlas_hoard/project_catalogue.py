@@ -72,6 +72,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             "family_delivery_get": self.family_delivery_get,
             "atlas_file_deliveries": self.file_deliveries,
             "atlas_delivery_origin_save": self.delivery_origin_save,
+            "atlas_delivery_origin_publish": self.delivery_origin_publish,
             "atlas_file_outgoing_deliveries": self.file_outgoing_deliveries,
             "atlas_file_delivery_resume": self.file_delivery_resume,
             "atlas_files_register_batch": self.register_files,

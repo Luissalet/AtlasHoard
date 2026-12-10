@@ -836,7 +836,28 @@
         save.disabled = false;
       }
     });
-    actions.append(save, status);
+    const publish = node("button", tr("Publicar origen en la memoria", "Publish source to memory"), "quiet");
+    publish.type = "button";
+    const publication = node("span", undefined, "reference-feedback");
+    publication.setAttribute("role", "status");
+    publish.addEventListener("click", async () => {
+      publish.disabled = true;
+      publication.textContent = tr("Publicando origen…", "Publishing source…");
+      const unavailable = tr("La memoria central no ha confirmado el vínculo.", "Central memory did not confirm the link.");
+      try {
+        const response = await call("delivery_origin_publish", {request_id:receipt.request_id});
+        const messages = {
+          linked:tr("Origen publicado en la memoria central.", "Source published in central memory."),
+          pending:tr("La publicación está pendiente. Puedes reintentar.", "Publication is pending. You can retry."),
+        };
+        publication.textContent = messages[response.state] || unavailable;
+      } catch {
+        publication.textContent = unavailable;
+      } finally {
+        publish.disabled = false;
+      }
+    });
+    actions.append(save, publish, status, publication);
     return actions;
   }
 

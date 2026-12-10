@@ -43,6 +43,8 @@ def catalogue():
          {**PROJECT, "pinned": field("boolean")}, ["project_id"], False),
         ("atlas_delivery_origin_save", "Save the origin and locator of a received delivery as a reference in its Atlas project.",
          {"request_id": field()}, ["request_id"], False),
+        ("atlas_delivery_origin_publish", "Publish a received file's origin in central memory with the source locator and exact received revision.",
+         {"request_id": field()}, ["request_id"], False),
         ("atlas_project_handoffs", "List incoming receipts and outgoing handoff states for a project. Includes links to the recorded file revisions.",
          PROJECT, ["project_id"], True),
         ("atlas_project_bundle", "Get the local ZIP download URL for selected live project files in order, including a manifest of exact archived bytes and any missing files.",

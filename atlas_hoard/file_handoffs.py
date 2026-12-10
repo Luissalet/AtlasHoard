@@ -47,6 +47,37 @@ class FileHandoffs:
                 caller, preserve_title=True,
             )
 
+    def delivery_origin_publish(self, args, caller):
+        caller = app_id(caller)
+        receipt = self.family_delivery_get(args, caller)
+        if receipt["status"] != "done":
+            raise StoreError("delivery not found", 404)
+        details = receipt["details"]
+        origin = dict(details["origin"])
+        address = fam_open.parse(origin["uri"])
+        if not address or not address["id"]:
+            raise StoreError("use a family element address")
+        origin["uri"] = address["uri"]
+        if not origin.get("locator") and address["locator"]:
+            origin["locator"] = address["locator"]
+        result = receipt["result"]
+        file_id = result["uri"].rsplit("/", 1)[-1]
+        with self._lock:
+            _, project = self._file(file_id, caller)
+            item = self._reference_item({"project_id": project["id"], "file_id": file_id}, caller)
+        published = self._publish_memory_item(item)
+        if published["state"] != "available":
+            return published
+        provenance = {
+            "operation": details["operation"],
+            "origin": origin,
+            "result": {**result, "view_url": self._revision_view_url(file_id, result["revision"])},
+        }
+        relation = {"from_uri": item["uri"], "to_uri": origin["uri"], "rel": "references",
+                    "scope": item["scope"], "from_label": item["title"], "source": provenance}
+        return {"ok": True, "state": self._publish_memory_relation(relation),
+                "from_uri": item["uri"], "to_uri": origin["uri"]}
+
     def register_work_file(self, args, caller):
         return self._receive_file("register_work_file", args, caller, self._work_file_asset)
 

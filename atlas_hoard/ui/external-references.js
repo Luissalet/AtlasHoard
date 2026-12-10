@@ -1828,7 +1828,7 @@
       return result.passage_count;
     }
 
-    details.addEventListener("toggle", async () => {
+    async function prepare() {
       if (!details.open || loading) return;
       loading = true;
       form.hidden = true;
@@ -1859,8 +1859,10 @@
       } finally {
         loading = false;
       }
-    });
+    }
 
+    details.addEventListener("toggle", prepare);
+    details.addEventListener("atlas:reference-set-edited", prepare);
     form.addEventListener("submit", async event => {
       event.preventDefault();
       const destination = destinations[Number(notebook.value)];
@@ -1879,6 +1881,61 @@
       }
     });
     return details;
+  }
+
+  function referenceSetEntryEditor(saved, projectId, call, onUpdate) {
+    const editor = node("details");
+    const heading = node("summary", tr("Ordenar y editar referencias", "Order and edit references"));
+    const list = node("ol");
+    const feedback = node("p", undefined, "reference-feedback");
+    feedback.setAttribute("role", "status");
+    editor.append(heading, list, feedback);
+    let editing = false;
+
+    async function update(button, file, action, position) {
+      if (editing) return;
+      editing = button.disabled = true;
+      feedback.textContent = tr("Guardando referencias…", "Saving references…");
+      try {
+        const response = await call("reference_set_edit_entries", {
+          project_id:projectId, id:saved.id, file:{uri:file.uri, revision:file.revision}, action, position,
+        });
+        onUpdate(response.set.files);
+        paint();
+        feedback.textContent = action === "move"
+          ? tr("Orden actualizado.", "Order updated.") : tr("Referencia quitada.", "Reference removed.");
+        const next = list.children[position]?.querySelector("button:not(:disabled)");
+        (next || heading).focus({preventScroll:true});
+      } catch {
+        button.disabled = false;
+        feedback.textContent = tr("No se pudieron guardar las referencias.", "Could not save the references.");
+      } finally {
+        editing = false;
+      }
+    }
+
+    function paint() {
+      list.replaceChildren(...saved.files.map((file, index) => {
+        const item = node("li");
+        const actions = node("div", undefined, "reference-actions");
+        const up = node("button", tr("Subir", "Move up"), "quiet");
+        const down = node("button", tr("Bajar", "Move down"), "quiet");
+        const remove = node("button", tr("Quitar referencia", "Remove reference"), "quiet");
+        up.type = down.type = remove.type = "button";
+        up.disabled = index === 0;
+        down.disabled = index === saved.files.length - 1;
+        up.addEventListener("click", () => update(up, file, "move", index - 1));
+        down.addEventListener("click", () => update(down, file, "move", index + 1));
+        remove.addEventListener("click", () => update(remove, file, "remove", index));
+        actions.append(up, down, remove);
+        item.append(node("strong", file.title), node("p", file.revision, "path"), actions);
+        return item;
+      }));
+      list.hidden = saved.files.length === 0;
+    }
+
+    editor.addEventListener("toggle", () => { if (editor.open) paint(); });
+    return editor;
   }
 
   function attachReferenceSets(panel, projectId, call) {
@@ -1911,20 +1968,25 @@
       details.append(heading);
       const files = node("ol");
       const fileStates = [], originalStates = [];
-      for (const file of saved.files) {
-        const link = node("a", file.title);
-        link.href = file.view_url;
-        const item = node("li");
-        item.append(link);
-        if (!file.present_when_saved) item.append(node("p", tr("Revisión no disponible al guardar.", "Revision unavailable when saved."), "muted"));
-        const state = node("span", undefined, "muted");
-        fileStates.push(state);
-        const original = node("p", undefined, "muted");
-        original.hidden = true;
-        originalStates.push(original);
-        item.append(state, original);
-        files.append(item);
+      function paintFiles() {
+        files.replaceChildren();
+        fileStates.length = originalStates.length = 0;
+        for (const file of saved.files) {
+          const link = node("a", file.title);
+          link.href = file.view_url;
+          const item = node("li");
+          item.append(link);
+          if (!file.present_when_saved) item.append(node("p", tr("Revisión no disponible al guardar.", "Revision unavailable when saved."), "muted"));
+          const state = node("span", undefined, "muted");
+          fileStates.push(state);
+          const original = node("p", undefined, "muted");
+          original.hidden = true;
+          originalStates.push(original);
+          item.append(state, original);
+          files.append(item);
+        }
       }
+      paintFiles();
       const actions = node("div", undefined, "reference-actions");
       const copySet = node("button", tr("Copiar conjunto en JSON", "Copy set as JSON"), "quiet");
       const remove = node("button", tr("Quitar conjunto", "Remove set"), "quiet");
@@ -1937,9 +1999,11 @@
       check.addEventListener("click", async () => {
         check.disabled = true;
         comparison.textContent = tr("Comprobando originales…", "Checking originals…");
+        const checkedFiles = saved.files;
         originalStates.forEach(state => { state.hidden = true; });
         try {
           const result = await call("reference_set_check", {project_id:projectId, id:saved.id});
+          if (saved.files !== checkedFiles) return;
           const messages = {
             unchanged:tr("Original sin cambios.", "Original unchanged."),
             changed:tr("Original modificado.", "Original changed."),
@@ -1973,8 +2037,10 @@
       keep.addEventListener("click", async () => {
         keep.disabled = true;
         retention.textContent = tr("Conservando revisiones…", "Keeping revisions…");
+        const keptFiles = saved.files;
         try {
           const result = await call("reference_set_keep", {project_id:projectId, id:saved.id});
+          if (saved.files !== keptFiles) return;
           const messages = {
             kept:tr("Conservada.", "Kept."),
             revision_unavailable:tr("Bytes de la revisión no disponibles.", "Revision bytes unavailable."),
@@ -2046,7 +2112,14 @@
           rename.disabled = false;
         }
       });
-      details.append(files, actions, comparison, retention, editor, referenceSetStudy(projectId, saved, call));
+      const study = referenceSetStudy(projectId, saved, call);
+      const entryEditor = referenceSetEntryEditor(saved, projectId, call, updated => {
+        saved.files = updated;
+        paintFiles();
+        comparison.textContent = retention.textContent = "";
+        study.dispatchEvent(new Event("atlas:reference-set-edited"));
+      });
+      details.append(files, actions, comparison, retention, editor, entryEditor, study);
       row.append(details);
       return row;
     }

@@ -2132,6 +2132,53 @@ def test_add_an_older_revision_to_an_existing_reference_set(catalogue, headless)
     page.close()
 
 
+def test_reorder_and_remove_exact_entries_in_a_saved_set(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic editing"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    (folder / "main.txt").write_bytes(b"First original")
+    (folder / "notes.txt").write_bytes(b"Notes for the project")
+    first, notes = (store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"]
+                    for name in ("main.txt", "notes.txt"))
+    saved = store.dispatch("atlas_reference_set_save", {
+        **args, "name": "Conjunto sintético", "file_ids": [first["id"], notes["id"]],
+    })["set"]
+    (folder / "main.txt").write_bytes(b"New original")
+    current = store.dispatch("atlas_file_resolve", {"file_id": first["id"]})["file"]
+    old_ref = {"uri": first["uri"], "revision": first["revision"]}
+    new_ref = {"uri": current["uri"], "revision": current["revision"]}
+    set_args = {**args, "id": saved["id"]}
+    store.dispatch("atlas_reference_set_add_revision", {**set_args, "file": new_ref})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + saved["view_url"])
+    edit = page.get_by_text("Ordenar y editar referencias", exact=True)
+    edit.click()
+    editor = edit.locator("..")
+    editor.get_by_text(current["revision"], exact=True).locator("..").get_by_role("button", name="Subir").click()
+    editor.get_by_text("Orden actualizado.", exact=True).wait_for()
+    editor.get_by_text(first["revision"], exact=True).locator("..").get_by_role("button", name="Quitar referencia").click()
+    editor.get_by_text("Referencia quitada.", exact=True).wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    state = mcp_call(base, token, "atlas_reference_set_edit_entries", {
+        **set_args, "file": new_ref, "action": "move", "position": 0,
+    })["set"]
+    assert [entry["revision"] for entry in state["files"]] == [current["revision"], notes["revision"]]
+    repeated = mcp_call(base, token, "atlas_reference_set_edit_entries", {
+        **set_args, "file": old_ref, "action": "remove",
+    })["set"]
+    assert repeated == state and repeated["view_url"] == saved["view_url"]
+    assert (folder / "main.txt").read_bytes() == b"New original"
+    page.reload()
+    panel = page.get_by_text(saved["name"], exact=True).locator("..")
+    panel.get_by_role("link", name="main.txt", exact=True).wait_for()
+    assert panel.locator(":scope > ol").get_by_role("link").all_inner_texts() == ["main.txt", "notes.txt"]
+    page.close()
+
+
 def test_save_and_reopen_an_ordered_reference_set(catalogue, headless):
     store, base, token = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Synthetic selection"})["project"]

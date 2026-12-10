@@ -151,11 +151,34 @@ class ReferenceSets:
             if existing is None:
                 saved["files"].append({**reference, "title": file["title"], "view_url": selection["view_url"],
                                        "present_when_saved": selection["state"] == "available"})
-                self.db.execute(
-                    "UPDATE reference_sets SET files=? WHERE project_id=? AND id=?",
-                    (canonical(saved["files"]), project["id"], saved["id"]),
-                )
+                self._store_reference_set_files(saved)
             return {"ok": True, "state": "saved", "set": saved}
+
+    def _store_reference_set_files(self, saved):
+        self.db.execute(
+            "UPDATE reference_sets SET files=? WHERE project_id=? AND id=?",
+            (canonical(saved["files"]), saved["project_id"], saved["id"]),
+        )
+
+    def reference_set_edit_entries(self, args, caller):
+        file = args["file"]
+        action = args["action"]
+        with self._lock, self.db:
+            saved, _ = self._reference_set_record(args, caller)
+            files = saved["files"]
+            index = next((i for i, entry in enumerate(files)
+                          if entry["uri"] == file["uri"] and entry["revision"] == file["revision"]), None)
+            if index is None:
+                return {"ok": True, "set": saved}
+            if action == "move":
+                position = max(0, min(args.get("position", index), len(files) - 1))
+                files.insert(position, files.pop(index))
+            elif action == "remove":
+                files.pop(index)
+            else:
+                raise StoreError("unknown set edit")
+            self._store_reference_set_files(saved)
+            return {"ok": True, "set": saved}
 
     def reference_set_rename(self, args, caller):
         with self._lock, self.db:

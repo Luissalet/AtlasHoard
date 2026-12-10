@@ -31,6 +31,8 @@ A partir del identificador de un recibo, `atlas_delivery_origin_save` guarda la 
 
 `atlas_reference_set_save` guarda una selección ordenada con las huellas y los enlaces directos de la revisión observada de cada archivo. `atlas_reference_sets` recupera esos conjuntos y `atlas_reference_set_get` devuelve uno de ellos con su dirección de apertura. `atlas_reference_set_edit_entries` mueve una revisión exacta a una posición o quita su referencia. El ZIP y el envío de pasajes usan el orden guardado.
 
+La vista **Conjuntos guardados** permite buscar por nombre del conjunto o título de archivo con los datos que devuelve `atlas_reference_sets`.
+
 `atlas_reference_set_rename` cambia su nombre y conserva la dirección y las revisiones. `atlas_reference_set_remove` retira el conjunto del catálogo. La función conserva referencias y las fichas muestran la disponibilidad de los bytes de cada revisión.
 
 Con `atlas_reference_set_from_deliveries`, los recibos indicados se convierten en un conjunto que conserva las revisiones recibidas y el orden de la selección.

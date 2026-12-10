@@ -2179,6 +2179,42 @@ def test_reorder_and_remove_exact_entries_in_a_saved_set(catalogue, headless):
     page.close()
 
 
+def test_find_saved_sets_by_name_or_file_title(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic set search"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    cases = (("esquema.csv", "Diseño sintético"), ("Guía sintética.txt", "Proyecto de lectura"))
+    for filename, name in cases:
+        (folder / filename).write_bytes(b"Illustrative source")
+        file = store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{filename}"})["file"]
+        store.dispatch("atlas_reference_set_save", {**args, "name": name, "file_ids": [file["id"]]})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_text("Preparar referencias", exact=True).click()
+    search = page.get_by_role("searchbox", name="Buscar conjuntos")
+    first = page.get_by_text(cases[0][1], exact=True)
+    second = page.get_by_text(cases[1][1], exact=True)
+    second.wait_for()
+    search.fill("diseno esquema")
+    first.wait_for()
+    assert second.is_hidden()
+    search.fill("GUIA")
+    second.wait_for()
+    assert first.is_hidden()
+    search.fill("sin coincidencias")
+    page.get_by_text("No hay conjuntos que coincidan.", exact=True).wait_for()
+    search.fill("")
+    first.wait_for()
+    second.wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    result = mcp_call(base, token, "atlas_reference_sets", args)
+    assert {saved["name"] for saved in result["sets"]} == {name for _, name in cases}
+    page.close()
+
+
 def test_save_and_reopen_an_ordered_reference_set(catalogue, headless):
     store, base, token = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Synthetic selection"})["project"]

@@ -8,6 +8,7 @@
   const defaults = project => ({source_path:"", title:"", app:project.owner});
   const english = () => document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
   const tr = (es, en) => english() ? en : es;
+  const searchText = value => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
   function copyAddressButton(address, status, label = tr("Copiar dirección", "Copy address")) {
     const button = node("button", label, "quiet");
@@ -1557,10 +1558,9 @@
     function show() {
       if (!report || loading) return;
       content.replaceChildren();
-      const fold = value => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-      const terms = fold(query.value.trim()).split(/\s+/).filter(Boolean);
+      const terms = searchText(query.value.trim()).split(/\s+/).filter(Boolean);
       function matches(...fields) {
-        const description = fold(fields.join(" "));
+        const description = searchText(fields.join(" "));
         return terms.every(term => description.includes(term));
       }
       const incoming = filter.value === "pending" ? [] : report.incoming.filter(item => {
@@ -1952,13 +1952,33 @@
     const listing = node("p", undefined, "reference-feedback");
     feedback.setAttribute("role", "status");
     listing.setAttribute("role", "status");
+    const searchLabel = node("label", tr("Buscar conjuntos", "Search saved sets"));
+    const setQuery = node("input");
+    setQuery.type = "search";
+    searchLabel.hidden = true;
+    searchLabel.append(setQuery);
+    const searchFeedback = node("p", undefined, "reference-feedback");
+    searchFeedback.setAttribute("role", "status");
     const content = node("ul", undefined, "reference-list");
-    section.append(node("h3", tr("Conjuntos guardados", "Saved reference sets")), form, feedback, listing, content);
+    section.append(node("h3", tr("Conjuntos guardados", "Saved reference sets")), form, feedback, listing,
+      searchLabel, searchFeedback, content);
     panel.append(section);
     const browserSearch = globalThis.location?.search;
     const search = browserSearch ? new URLSearchParams(browserSearch) : null;
     let arrival = search?.get("project") === projectId ? search.get("reference_set") : null;
-    let loadId = 0;
+    let loadId = 0, savedRows = [];
+
+    function filterSets() {
+      const terms = searchText(setQuery.value.trim()).split(/\s+/).filter(Boolean);
+      for (const {saved, row} of savedRows) {
+        const fields = [saved.name, ...saved.files.map(file => file.title)];
+        const description = searchText(fields.join(" "));
+        row.hidden = !terms.every(term => description.includes(term));
+      }
+      searchFeedback.textContent = terms.length && savedRows.length && savedRows.every(({row}) => row.hidden)
+        ? tr("No hay conjuntos que coincidan.", "No saved sets match.") : "";
+    }
+    setQuery.addEventListener("input", filterSets);
 
     function referenceSetRow(saved, open) {
       const row = node("li");
@@ -2102,9 +2122,10 @@
         try {
           const result = await call("reference_set_rename", {project_id:projectId, id:saved.id, name:renameValue.value.trim()});
           saved.name = renameValue.value = heading.textContent = result.set.name;
+          filterSets();
           renameStatus.textContent = "";
           editor.open = false;
-          heading.focus();
+          (row.hidden ? setQuery : heading).focus();
           feedback.textContent = tr("Nombre del conjunto actualizado.", "Set name updated.");
         } catch {
           renameStatus.textContent = tr("No se pudo guardar el nombre.", "Could not save the name.");
@@ -2116,6 +2137,8 @@
       const entryEditor = referenceSetEntryEditor(saved, projectId, call, updated => {
         saved.files = updated;
         paintFiles();
+        filterSets();
+        if (row.hidden) setQuery.focus();
         comparison.textContent = retention.textContent = "";
         study.dispatchEvent(new Event("atlas:reference-set-edited"));
       });
@@ -2131,12 +2154,14 @@
         const response = await call("reference_sets", {project_id:projectId});
         if (requestId !== loadId) return;
         let target;
-        const rows = response.sets.map(saved => {
+        savedRows = response.sets.map(saved => {
           const row = referenceSetRow(saved, saved.id === openId);
           if (saved.id === openId) target = row.querySelector("summary");
-          return row;
+          return {saved, row};
         });
-        content.replaceChildren(...rows);
+        content.replaceChildren(...savedRows.map(({row}) => row));
+        searchLabel.hidden = savedRows.length === 0;
+        filterSets();
         listing.textContent = response.sets.length ? "" : tr("Todavía no hay conjuntos guardados.", "No saved sets yet.");
         if (arrival && panel.open) {
           if (openId === arrival) {
@@ -2169,6 +2194,7 @@
           project_id:projectId, name:supplied.trim() || tr("Conjunto de referencias", "Reference set"), file_ids:[...ids],
         });
         if (name.value === supplied) name.value = "";
+        setQuery.value = "";
         feedback.textContent = tr("Conjunto guardado.", "Set saved.");
         await load(result.set.id);
       } catch {

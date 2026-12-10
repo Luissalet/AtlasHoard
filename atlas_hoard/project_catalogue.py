@@ -325,6 +325,10 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             }
             if selected:
                 result["view_url"] = self._revision_view_url(row["id"], revision)
+                result["has_study_passages"] = self.db.execute(
+                    "SELECT 1 FROM anchors WHERE file_id=? AND revision=? AND kind='text' LIMIT 1",
+                    (row["id"], revision),
+                ).fetchone() is not None
             if available:
                 params = urlencode({"revision": revision})
                 filename = Path(source["path"]).name

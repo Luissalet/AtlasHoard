@@ -772,6 +772,7 @@
         if (selected && response.history.length > 1) {
           content.append(revisionComparison(file, selected, response.history, call));
         }
+        if (response.has_study_passages) content.append(studyPassages(file, call, response.ref.revision));
         for (const copy of response.copies) {
           const link = node("a", tr(`Abrir copia de trabajo · ${copy.title}`, `Open working copy · ${copy.title}`));
           link.href = "/?file=" + encodeURIComponent(copy.id);
@@ -990,7 +991,7 @@
     return panel;
   }
 
-  function studyPassages(file, call) {
+  function studyPassages(file, call, revision) {
     const details = node("details", undefined, "external-references");
     details.lang = tr("es", "en");
     const status = node("p", undefined, "reference-feedback");
@@ -1005,7 +1006,10 @@
     submit.type = "submit";
     form.append(label, passages, submit);
     form.hidden = true;
-    details.append(node("summary", tr("Enviar pasajes anclados", "Send anchored passages")), status, links, form);
+    const title = revision ? tr("Enviar pasajes de esta revisión", "Send passages from this revision")
+      : tr("Enviar pasajes anclados", "Send anchored passages");
+    details.append(node("summary", title), status, links, form);
+    const passageArgs = {file_id:file.id, ...(revision ? {revision} : {})};
     const selected = new Map(), destinations = [];
     let loading = false;
 
@@ -1024,7 +1028,7 @@
       status.textContent = tr("Consultando pasajes…", "Looking up passages…");
       form.hidden = true;
       try {
-        const response = await call("file_study_passages", {file_id:file.id});
+        const response = await call("file_study_passages", passageArgs);
         showLinks(response.notebooks);
         if (!response.passages.length) {
           status.textContent = tr("El archivo aún no tiene anclas de texto.", "The file has no text anchors yet.");
@@ -1093,7 +1097,7 @@
           file_id:file.id, anchor_ids:[...selected.keys()], notebook:destination.ref, title:destination.title,
         });
         if (receipt.status === "done") {
-          const response = await call("file_study_passages", {file_id:file.id});
+          const response = await call("file_study_passages", passageArgs);
           showLinks(response.notebooks);
           status.textContent = tr("Pasajes confirmados en el cuaderno.", "Passages confirmed in the notebook.");
         } else if (receipt.status === "pending") {

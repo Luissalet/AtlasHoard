@@ -121,7 +121,7 @@ Tools whose schema includes `request_id` accept it as an optional value. Reusing
 
 **Datasets.** From a tabular file card, use **Create dataset in Nightingale** to send the original. The source card and the project's saved references keep direct links to the datasets. **Publish source link** records the connection from a dataset to this file in central memory.
 
-**Anchored passages.** Open **Send anchored passages** on a file card, choose a notebook and select the passages in the order to send them. Atlas keeps each anchor's original revision and the confirmed notebook link.
+**Anchored passages.** Open **Send anchored passages** on a file card, choose a notebook and select the passages in the order to send them. Atlas keeps each anchor's original revision and the confirmed notebook link. **Send passages from this revision** shows the anchors and confirmed notebooks for the selected revision.
 
 **Notebook sources.** Use **Add notebook source** from a file card to register the original with a subject in Hypatia. Hypatia reads it in place and handles indexing.
 

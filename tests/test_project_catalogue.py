@@ -1464,6 +1464,65 @@ def test_send_a_kept_table_revision_and_reopen_its_confirmed_dataset(catalogue, 
     page.close()
 
 
+def test_send_only_the_selected_revisions_passages(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic study revisions"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.txt"
+    path.write_text("Earlier synthetic passage.", encoding="utf-8")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.txt",
+    })["file"]
+    args = {"file_id": file["id"]}
+    earlier = store.dispatch("atlas_anchor_create", {
+        **args, "kind": "text", "label": "Pasaje anterior", "selector": {"quote": "Earlier synthetic passage."},
+    })["anchor"]
+    path.write_text("Current synthetic passage.", encoding="utf-8")
+    current = store.dispatch("atlas_file_resolve", args)["file"]
+    later = store.dispatch("atlas_anchor_create", {
+        **args, "kind": "text", "label": "Pasaje actual", "selector": {"quote": "Current synthetic passage."},
+    })["anchor"]
+    calls = []
+    notebook = {"uri": "hoard://hypatia/subject/61", "revision": "current"}
+    result = {**notebook, "revision": "notebook-revision", "locator": "section:evidence"}
+
+    def receiver(app, tool, arguments, **opts):
+        assert app == "hypatia"
+        if tool == "subjects_list":
+            return {"ok": True, "result": {"subjects": [{"id": 61, "name": "Cuaderno sintético"}]}}
+        assert tool == "study_import_passages"
+        calls.append(arguments)
+        return {"ok": True, "result": {"status": "done", "request_id": arguments["request_id"],
+                                       "result": result, "outputs": [], "details": {}}}
+
+    monkeypatch.setattr(family, "call", receiver)
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?" + urlencode({"file": file["id"], "revision": file["revision"]}))
+    summary = page.get_by_text("Enviar pasajes de esta revisión", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    panel.get_by_role("checkbox", name="Pasaje anterior").check()
+    assert panel.get_by_role("checkbox", name="Pasaje actual").count() == 0
+    panel.get_by_role("button", name="Enviar a Hypatia", exact=True).click()
+    panel.get_by_role("link", name="Abrir cuaderno con los pasajes", exact=True).wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    assert len(calls) == 1
+    assert calls[0]["payload"] == {"notebook": notebook, "passages": [{
+        "source": {"uri": earlier["uri"], "revision": file["revision"]}, "excerpt": "Earlier synthetic passage.",
+    }]}
+    old_passages = mcp_call(base, token, "atlas_file_study_passages", {**args, "revision": file["revision"]})
+    current_passages = mcp_call(base, token, "atlas_file_study_passages", {**args, "revision": current["revision"]})
+    assert [passage["id"] for passage in old_passages["passages"]] == [earlier["id"]]
+    assert [receipt["result"] for receipt in old_passages["notebooks"]] == [result]
+    assert [passage["id"] for passage in current_passages["passages"]] == [later["id"]]
+    assert current_passages["notebooks"] == []
+    page.close()
+
+
 def test_send_ordered_anchored_passages_and_reopen_the_confirmed_notebook(catalogue, headless, monkeypatch):
     from atlas_hoard.hoard_link import fam_open
 

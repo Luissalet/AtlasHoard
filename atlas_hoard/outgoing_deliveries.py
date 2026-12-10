@@ -150,19 +150,21 @@ class OutgoingDeliveries:
             return {"status": "unavailable", "notebooks": []}
         notebooks = []
         for subject in result.get("subjects", []):
-            subject_id = subject["id"]
+            subject_id = str(subject["id"])
             notebooks.append({
-                "title": subject.get("name") or subject_id,
+                "title": subject.get("name") or subject.get("title") or subject_id,
                 "ref": subject.get("ref") or {"uri": f"hoard://hypatia/subject/{quote(subject_id, safe='')}",
                                               "revision": "current"},
             })
         return {"status": "available", "notebooks": notebooks}
 
-    def _file_passages(self, file_id):
-        rows = self.db.execute(
-            "SELECT id, label, revision, selector FROM anchors WHERE file_id=? AND kind='text' ORDER BY created, id",
-            (file_id,),
-        )
+    def _file_passages(self, file_id, revision=None):
+        query = "SELECT id, label, revision, selector FROM anchors WHERE file_id=? AND kind='text'"
+        params = (file_id,)
+        if revision is not None:
+            query += " AND revision=?"
+            params += (revision,)
+        rows = self.db.execute(query + " ORDER BY created, id", params)
         return [
             {"id": row["id"], "title": row["label"],
              "source": {"uri": f"hoard://atlas/anchor/{row['id']}", "revision": row["revision"]},
@@ -173,8 +175,9 @@ class OutgoingDeliveries:
     def file_study_passages(self, args, caller):
         with self._lock:
             file, _ = self._file(args.get("file_id"), app_id(caller))
-            return {"ok": True, "passages": self._file_passages(file["id"]),
-                    "notebooks": self._sent_file_rows(file["id"], "study_import_passages")}
+            revision = args.get("revision")
+            return {"ok": True, "passages": self._file_passages(file["id"], revision),
+                    "notebooks": self._sent_file_rows(file["id"], "study_import_passages", revision)}
 
     def study_passages_send(self, args, caller):
         with self._lock:

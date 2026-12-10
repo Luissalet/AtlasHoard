@@ -33,6 +33,8 @@ A partir del identificador de un recibo, `atlas_delivery_origin_save` guarda la 
 
 Con `atlas_reference_set_from_deliveries`, los recibos indicados se convierten en un conjunto que conserva las revisiones recibidas y el orden de la selección.
 
+`atlas_reference_set_add_revision` incorpora a un conjunto una versión registrada mediante su URI y su huella exacta. Repetir la referencia conserva una sola entrada y las revisiones distintas mantienen entradas propias.
+
 `atlas_reference_set_check` refresca los originales y devuelve el estado de cada uno respecto a la huella guardada, con el enlace a su revisión actual cuando está disponible.
 
 `atlas_reference_set_keep` conserva los bytes de las revisiones todavía disponibles de un conjunto e indica el estado de cada referencia.

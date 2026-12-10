@@ -5,6 +5,7 @@ import secrets
 import time
 from urllib.parse import urlencode
 
+from .hoard_link import fam_open
 from .store import StoreError, app_id, canonical, text
 
 
@@ -131,6 +132,30 @@ class ReferenceSets:
                 state = "unavailable"
             files.append({**reference, "state": state})
         return {"ok": True, "id": saved["id"], "files": files}
+
+    def reference_set_add_revision(self, args, caller):
+        caller = app_id(caller)
+        requested = args["file"]
+        address = fam_open.parse(requested["uri"])
+        if not address or (address["app"], address["kind"]) != ("atlas", "file"):
+            raise StoreError("use an Atlas file reference")
+        with self._lock, self.db:
+            saved, project = self._reference_set_record(args, caller)
+            file, _ = self._file(address["id"], caller, project["id"])
+            selection = self.file_revision({"file_id": file["id"], "revision": requested["revision"]}, caller)
+            if "view_url" not in selection:
+                return {"ok": True, "state": "revision_unavailable"}
+            reference = selection["ref"]
+            existing = next((entry for entry in saved["files"] if entry["uri"] == reference["uri"]
+                             and entry["revision"] == reference["revision"]), None)
+            if existing is None:
+                saved["files"].append({**reference, "title": file["title"], "view_url": selection["view_url"],
+                                       "present_when_saved": selection["state"] == "available"})
+                self.db.execute(
+                    "UPDATE reference_sets SET files=? WHERE project_id=? AND id=?",
+                    (canonical(saved["files"]), project["id"], saved["id"]),
+                )
+            return {"ok": True, "state": "saved", "set": saved}
 
     def reference_set_rename(self, args, caller):
         with self._lock, self.db:

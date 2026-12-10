@@ -99,6 +99,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             "atlas_reference_set_from_deliveries": self.reference_set_from_deliveries,
             "atlas_reference_set_remove": self.reference_set_remove,
             "atlas_reference_set_rename": self.reference_set_rename,
+            "atlas_reference_set_add_revision": self.reference_set_add_revision,
             "atlas_reference_set_keep": self.reference_set_keep,
             "atlas_reference_set_study_passages": self.reference_set_study_passages,
             "atlas_reference_set_study_send": self.reference_set_study_send,

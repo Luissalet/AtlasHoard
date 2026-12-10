@@ -2044,6 +2044,46 @@ def test_publish_the_exact_working_copy_provenance(catalogue, headless, monkeypa
     page.close()
 
 
+def test_add_an_older_revision_to_an_existing_reference_set(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic version collection"})["project"]
+    args = {"project_id": project["id"]}
+    path = Path(project["shared_path"]) / "synthetic.txt"
+    path.write_bytes(b"Illustrative earlier version")
+    first = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/synthetic.txt"})["file"]
+    path.write_bytes(b"Illustrative current version")
+    current = store.dispatch("atlas_file_resolve", {"file_id": first["id"]})["file"]
+    saved = store.dispatch("atlas_reference_set_save", {
+        **args, "name": "Versiones sintéticas", "file_ids": [first["id"]],
+    })["set"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?" + urlencode({"file": first["id"], "revision": first["revision"]}))
+    revisions = page.get_by_text("Revisiones y sus derivados", exact=True).locator("..")
+    summary = revisions.get_by_text("Añadir revisión a un conjunto", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    panel.get_by_label("Conjunto de destino").select_option(label=saved["name"])
+    panel.get_by_role("button", name="Añadir revisión", exact=True).click()
+    panel.get_by_text("Revisión guardada en el conjunto.", exact=True).wait_for()
+
+    response = mcp_call(base, token, "atlas_reference_set_add_revision", {
+        **args, "id": saved["id"], "file": {"uri": first["uri"], "revision": first["revision"]},
+    })
+    assert response["state"] == "saved"
+    entries = response["set"]["files"]
+    assert [entry["revision"] for entry in entries] == [current["revision"], first["revision"]]
+    assert [entry["present_when_saved"] for entry in entries] == [True, False]
+    panel.get_by_role("link", name="Abrir conjunto guardado", exact=True).click()
+    opened = page.get_by_text(saved["name"], exact=True).locator("..")
+    links = opened.locator("ol").get_by_role("link", name="synthetic.txt", exact=True)
+    links.last.wait_for()
+    assert [link.get_attribute("href") for link in links.all()] == [entry["view_url"] for entry in entries]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_save_and_reopen_an_ordered_reference_set(catalogue, headless):
     store, base, token = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Synthetic selection"})["project"]

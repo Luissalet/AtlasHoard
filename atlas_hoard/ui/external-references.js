@@ -675,6 +675,72 @@
     return details;
   }
 
+  function revisionToReferenceSet(projectId, reference, call) {
+    const details = node("details");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const form = node("form", undefined, "project-filter");
+    const label = node("label", tr("Conjunto de destino", "Destination set"), "wide");
+    const select = node("select");
+    const submit = node("button", tr("Añadir revisión", "Add revision"), "wide");
+    submit.type = "submit";
+    const open = node("a", tr("Abrir conjunto guardado", "Open saved set"));
+    label.append(select);
+    form.append(label, submit);
+    form.hidden = open.hidden = true;
+    details.append(node("summary", tr("Añadir revisión a un conjunto", "Add revision to a set")), status, form, open);
+    let loading = false;
+    details.addEventListener("toggle", async () => {
+      if (!details.open || loading) return;
+      loading = true;
+      form.hidden = true;
+      open.hidden = true;
+      status.textContent = tr("Cargando conjuntos…", "Loading sets…");
+      try {
+        const {sets} = await call("reference_sets", {project_id:projectId});
+        const none = node("option", tr("Elige el conjunto…", "Choose the set…"));
+        none.value = "";
+        select.replaceChildren(none, ...sets.map(saved => {
+          const option = node("option", saved.name);
+          option.value = saved.id;
+          return option;
+        }));
+        submit.disabled = true;
+        form.hidden = !sets.length;
+        status.textContent = sets.length ? "" : tr("Todavía no hay conjuntos guardados.", "No saved sets yet.");
+      } catch {
+        status.textContent = tr("No se pudieron leer los conjuntos.", "Could not load the sets.");
+      } finally {
+        loading = false;
+      }
+    });
+    let adding = false;
+    select.addEventListener("change", () => { submit.disabled = adding || !select.value; });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!select.value || adding) return;
+      adding = submit.disabled = true;
+      open.hidden = true;
+      status.textContent = tr("Añadiendo revisión…", "Adding revision…");
+      try {
+        const result = await call("reference_set_add_revision", {project_id:projectId, id:select.value, file:reference});
+        if (result.state === "saved") {
+          status.textContent = tr("Revisión guardada en el conjunto.", "Revision saved in the set.");
+          open.href = result.set.view_url;
+          open.hidden = false;
+        } else {
+          status.textContent = tr("La revisión no está registrada.", "The revision is not registered.");
+        }
+      } catch {
+        status.textContent = tr("No se pudo añadir la revisión.", "Could not add the revision.");
+      } finally {
+        adding = false;
+        submit.disabled = !select.value;
+      }
+    });
+    return details;
+  }
+
   function fileRevisions(file, call) {
     const details = node("details", undefined, "external-references");
     details.lang = tr("es", "en");
@@ -761,6 +827,7 @@
           }
         }
         content.append(actions);
+        if (response.view_url) content.append(revisionToReferenceSet(file.project_id, response.ref, call));
         const isTable = /\.(csv|tsv)$/i.test(file.relative_path || file.source_path || "");
         if (response.image_preview_url) {
           content.append(imagePreview({title:file.title, image_preview_url:response.image_preview_url},

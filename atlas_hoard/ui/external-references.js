@@ -332,7 +332,7 @@
     return details;
   }
 
-  function pdfPreview(file) {
+  function pdfPreview(file, label = tr("Vista previa de PDF", "PDF preview")) {
     const details = node("details");
     details.lang = tr("es", "en");
     const status = node("p", undefined, "reference-feedback");
@@ -343,7 +343,7 @@
     open.rel = "noopener";
     const actions = node("div", undefined, "reference-actions");
     actions.append(open);
-    details.append(node("summary", tr("Vista previa de PDF", "PDF preview")), actions, status);
+    details.append(node("summary", label), actions, status);
     let page;
     details.addEventListener("toggle", () => {
       if (!details.open || page) return;
@@ -357,8 +357,8 @@
         status.textContent = "";
       }, {once:true});
       page.addEventListener("error", () => {
-        status.textContent = tr("La primera página no está disponible. Puedes abrir el PDF original.",
-                                "The first page is unavailable. You can open the original PDF.");
+        status.textContent = tr("La primera página no está disponible. Puedes abrir el PDF en otra pestaña.",
+                                "The first page is unavailable. You can open the PDF in a new tab.");
         page.remove();
         page = null;
       }, {once:true});
@@ -832,6 +832,10 @@
         if (response.image_preview_url) {
           content.append(imagePreview({title:file.title, image_preview_url:response.image_preview_url},
             tr("Vista previa de imagen de esta revisión", "Image preview of this revision")));
+        } else if (response.pdf_page_url) {
+          content.append(pdfPreview({title:file.title, pdf_page_url:response.pdf_page_url,
+            pdf_preview_url:response.pdf_preview_url},
+          tr("Vista previa de PDF de esta revisión", "PDF preview of this revision")));
         } else if (response.state === "available") {
           if (isTable) content.append(tablePreview(file, call, response.ref.revision));
           content.append(textPreview(file.id, call, response.ref.revision));

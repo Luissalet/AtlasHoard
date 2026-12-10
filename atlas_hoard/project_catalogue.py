@@ -340,6 +340,9 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
                 result.update(download_url=f"/api/files/{row['id']}/download?{params}", filename=filename)
                 if image_preview_type(filename):
                     result["image_preview_url"] = f"/api/files/{row['id']}/image?{params}"
+                elif Path(filename).suffix.lower() == ".pdf":
+                    result.update(pdf_preview_url=f"/api/files/{row['id']}/pdf?{params}",
+                                  pdf_page_url=f"/api/files/{row['id']}/pdf-page?{params}")
             return result
 
     def file_preview(self, args, caller):

@@ -2,7 +2,8 @@
 
 from contextlib import ExitStack
 import os
-from tempfile import TemporaryFile
+from pathlib import Path
+from tempfile import TemporaryDirectory, TemporaryFile
 from urllib.parse import parse_qs, quote, urlsplit
 
 from .project_bundles import PROJECT_BUNDLE_PATH
@@ -36,7 +37,7 @@ def make_server(store, token, port=0):
             if path == PROJECT_BUNDLE_PATH:
                 return self.project_bundle(address.query, caller)
 
-            revision = parse_qs(address.query).get("revision", [None])[0] if action in ("download", "image") else None
+            revision = parse_qs(address.query).get("revision", [None])[0]
             try:
                 original, filename, kept = store.download_source(file_id, caller, revision)
             except StoreError as exc:
@@ -44,17 +45,16 @@ def make_server(store, token, port=0):
                     return self.reply({"ok": False, "code": "revision_unavailable"}, 409)
                 return self.reply({"ok": False, "error": str(exc)}, exc.status)
 
-            if action == "pdf-page" and original.suffix.lower() == ".pdf":
-                return self.pdf_page(original)
-
             if action == "download":
                 content_type = "application/octet-stream"
             elif action == "image":
                 content_type = image_preview_type(filename)
             else:
-                content_type = "application/pdf" if original.suffix.lower() == ".pdf" else None
+                content_type = "application/pdf" if Path(filename).suffix.lower() == ".pdf" else None
             if not content_type:
                 return self.reply({"ok": False, "error": "file has no preview in this format"}, 415)
+            if action == "pdf-page" and (not revision or kept):
+                return self.pdf_page(original)
 
             try:
                 source = original.open("rb")
@@ -69,6 +69,12 @@ def make_server(store, token, port=0):
                 remaining = os.fstat(source.fileno()).st_size
                 stream = source
                 if revision and not kept:
+                    if action == "pdf-page":
+                        preview = Path(resources.enter_context(TemporaryDirectory())) / "preview.pdf"
+                        with preview.open("wb") as target:
+                            if not copy_verified(source, target, revision, remaining):
+                                return self.reply({"ok": False, "code": "revision_unavailable"}, 409)
+                        return self.pdf_page(preview)
                     stream = resources.enter_context(TemporaryFile())
                     if not copy_verified(source, stream, revision, remaining):
                         return self.reply({"ok": False, "code": "revision_unavailable"}, 409)
@@ -125,7 +131,7 @@ def make_server(store, token, port=0):
                 return self.reply({"ok": False, "error": "PDF page renderer is unavailable"}, 501)
 
             try:
-                with pymupdf.open(source) as document:
+                with pymupdf.open(source, filetype="pdf") as document:
                     if document.needs_pass or not len(document):
                         return self.reply({"ok": False, "error": "first PDF page is unavailable"}, 415)
                     page = document[0]

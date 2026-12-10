@@ -55,7 +55,7 @@ En la interfaz, **Buscar intercambios** filtra los recibos por texto junto al es
 
 `atlas_file_revision_keep` conserva los bytes de una revisión que todavía está disponible en Atlas. La misma descarga por huella sirve esa copia después de editar el original.
 
-`atlas_file_revision` refresca la huella actual, resuelve una revisión por número o huella y muestra qué archivos derivados la usaron. Si se sustituyeron sus bytes, devuelve `revision_unavailable` y conserva los enlaces de procedencia. `view_url` abre la ficha con esa revisión seleccionada, aunque sus bytes ya no estén disponibles. `image_preview_url` sirve la imagen exacta de una revisión disponible en un formato compatible.
+`atlas_file_revision` refresca la huella actual, resuelve una revisión por número o huella y muestra qué archivos derivados la usaron. Si se sustituyeron sus bytes, devuelve `revision_unavailable` y conserva los enlaces de procedencia. `view_url` abre la ficha con esa revisión seleccionada, aunque sus bytes ya no estén disponibles. `image_preview_url` sirve la imagen exacta de una revisión disponible. Para PDF, `pdf_page_url` muestra la primera página y `pdf_preview_url` abre el PDF completo de esa revisión.
 
 Los resultados del catálogo y la ficha incluyen `pdf_preview_url` para abrir el PDF original completo y `pdf_page_url` para ver la primera página en PNG. La imagen se genera con PyMuPDF cuando está disponible.
 

@@ -1945,6 +1945,54 @@ def test_project_handoffs_open_file_revisions_and_resume_pending_sends(catalogue
     page.close()
 
 
+def test_preview_the_exact_selected_pdf_revision(catalogue, headless):
+    pymupdf = pytest.importorskip("pymupdf")
+
+    def pdf_bytes(width, height):
+        with pymupdf.open() as document:
+            page = document.new_page(width=width, height=height)
+            page.insert_text((20, 40), "Synthetic PDF", fontsize=10)
+            return document.tobytes()
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic PDF revisions"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.pdf"
+    first, second = pdf_bytes(200, 100), pdf_bytes(100, 200)
+    path.write_bytes(first)
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.pdf", "title": "Synthetic PDF",
+    })["file"]
+    args = {"file_id": file["id"]}
+    store.dispatch("atlas_file_revision_keep", {**args, "revision": file["revision"]})
+    path.write_bytes(second)
+    current_file = store.dispatch("atlas_file_resolve", args)["file"]
+    older = mcp_call(base, token, "atlas_file_revision", {**args, "revision": file["revision"]})
+    current = mcp_call(base, token, "atlas_file_revision", {**args, "revision": current_file["revision"]})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + older["view_url"])
+    revisions = page.get_by_text("Revisiones y sus derivados", exact=True).locator("..")
+    summary = revisions.get_by_text("Vista previa de PDF de esta revisión", exact=True)
+    panel = summary.locator("..")
+    image = panel.get_by_role("img", name="Primera página de Synthetic PDF")
+    for record, content, dimensions in ((older, first, [840, 420]), (current, second, [540, 1080])):
+        if record is current:
+            revisions.get_by_role("combobox", name="Revisión", exact=True).select_option("2")
+        preview_url = base + record["pdf_page_url"]
+        with page.expect_response(lambda response: response.url == preview_url) as rendered:
+            summary.click()
+        assert rendered.value.ok and rendered.value.headers["content-type"] == "image/png"
+        image.wait_for()
+        assert image.evaluate("image => [image.naturalWidth, image.naturalHeight]") == dimensions
+        link = panel.get_by_role("link", name="Abrir PDF en otra pestaña", exact=True)
+        assert link.get_attribute("href") == record["pdf_preview_url"]
+        response = page.request.get(base + record["pdf_preview_url"])
+        assert response.ok and response.body() == content
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_pdf_preview_opens_on_demand_from_search_and_the_file_card(catalogue, headless):
     canvas = pytest.importorskip("reportlab.pdfgen.canvas")
     pytest.importorskip("pymupdf")

@@ -1796,9 +1796,30 @@
         keep.disabled = false;
       }
     });
+    const saveSet = node("button", tr("Guardar resultado como conjunto", "Save result as a set"), "quiet");
+    saveSet.type = "button";
+    const setStatus = node("p", undefined, "reference-feedback");
+    setStatus.setAttribute("role", "status");
+    const openSet = node("a", tr("Abrir conjunto guardado", "Open saved set"));
+    openSet.hidden = true;
+    saveSet.addEventListener("click", async () => {
+      saveSet.disabled = true;
+      openSet.hidden = true;
+      setStatus.textContent = tr("Guardando conjunto…", "Saving set…");
+      try {
+        const response = await call("reference_set_from_result", {result_id:resultId});
+        openSet.href = response.set.view_url;
+        openSet.hidden = false;
+        setStatus.textContent = tr("Conjunto guardado.", "Set saved.");
+      } catch {
+        setStatus.textContent = tr("No se pudo guardar el conjunto.", "Could not save the set.");
+      } finally {
+        saveSet.disabled = false;
+      }
+    });
     const publication = resultPublication(resultId, call);
-    actions.append(keep, download, publication.button);
-    group.append(actions, status, missing, downloadStatus, publication.status);
+    actions.append(keep, download, saveSet, publication.button);
+    group.append(actions, status, missing, downloadStatus, publication.status, setStatus, openSet);
     return group;
   }
 

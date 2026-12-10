@@ -84,15 +84,29 @@ class ReferenceSets:
                 if key in seen:
                     continue
                 seen.add(key)
-                file, _ = self._file(file_id, caller, project["id"])
+                files.append(self._snapshot_reference(file_id, revision, project, caller))
+            return self._write_reference_set(project["id"], name, files)
+
+    def _snapshot_reference(self, file_id, revision, project, caller):
+        file, _ = self._file(file_id, caller, project["id"])
+        copy = self._revision_copy_path(file_id, revision)
+        available = bool(copy and copy.is_file())
+        if not available:
+            try:
                 current = self._refresh(file, project)
-                copy = self._revision_copy_path(file_id, revision)
-                available = bool(copy and copy.is_file()) or (
-                    current["state"] == "available" and current["revision"] == revision
-                )
-                files.append({"uri": reference["uri"], "title": file["title"], "revision": revision,
-                              "view_url": self._revision_view_url(file_id, revision),
-                              "present_when_saved": available})
+                available = current["state"] == "available" and current["revision"] == revision
+            except (OSError, StoreError):
+                available = False
+        return {"uri": f"hoard://atlas/file/{file_id}", "title": file["title"], "revision": revision,
+                "view_url": self._revision_view_url(file_id, revision), "present_when_saved": available}
+
+    def reference_set_from_result(self, args, caller):
+        caller = app_id(caller)
+        with self._lock, self.db:
+            result, project, output = self._result_record(args.get("result_id"), caller)
+            refs = [{"id": output["id"], "revision": result["output_revision"]}, *json.loads(result["sources"])]
+            files = [self._snapshot_reference(ref["id"], ref["revision"], project, caller) for ref in refs]
+            name = text(args.get("name", ""), "name") or output["title"]
             return self._write_reference_set(project["id"], name, files)
 
     def reference_set_check(self, args, caller):

@@ -2558,6 +2558,44 @@ def test_keep_available_result_revisions_in_one_action(catalogue, headless):
     page.close()
 
 
+def test_save_a_result_as_a_set_of_its_exact_revisions(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic result set"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    for name in ("source.txt", "report.txt"):
+        (folder / name).write_bytes(name.encode())
+    source, output = (store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"]
+                      for name in ("source.txt", "report.txt"))
+    store.dispatch("atlas_derived_publish", {
+        **args, "source_ids": [source["id"]], "source_revisions": {source["id"]: source["revision"]},
+        "output_id": output["id"], "recipe": {"operation": "summary", "version": "1"},
+    })
+    (folder / "source.txt").write_bytes(b"Changed synthetic original")
+    store.dispatch("atlas_file_resolve", {"file_id": source["id"]})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    summary = page.get_by_text("Pendientes del proyecto", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    panel.get_by_role("button", name="Guardar resultado como conjunto", exact=True).click()
+    opened = panel.get_by_role("link", name="Abrir conjunto guardado", exact=True)
+    opened.wait_for()
+    saved, = mcp_call(base, token, "atlas_reference_sets", args)["sets"]
+    assert [(file["revision"], file["present_when_saved"]) for file in saved["files"]] == [
+        (output["revision"], True), (source["revision"], False),
+    ]
+    assert opened.get_attribute("href") == saved["view_url"]
+    opened.click()
+    references = page.get_by_text("Conjuntos guardados", exact=True).locator("..")
+    source_link = references.get_by_role("link", name="source.txt", exact=True)
+    assert source_link.get_attribute("href") == saved["files"][1]["view_url"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_download_a_result_with_its_recorded_output_and_source_revisions(catalogue, headless):
     from zipfile import ZipFile
 

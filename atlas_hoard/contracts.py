@@ -66,6 +66,8 @@ def catalogue():
           "position": field("integer")}, ["project_id", "id", "file", "action"], False),
         ("atlas_reference_set_rename", "Change a saved reference set's name while preserving its address and saved revisions.",
          {**PROJECT, "id": field(), "name": field()}, ["project_id", "id", "name"], False),
+        ("atlas_reference_set_from_result", "Save the exact output and source revisions of a recorded result as a reference set.",
+         {"result_id": field(), "name": field()}, ["result_id"], False),
         ("atlas_reference_set_remove", "Remove a saved reference set. The files and revisions are retained.",
          {**PROJECT, "id": field()}, ["project_id", "id"], False),
         ("atlas_reference_set_keep", "Keep each available revision in a saved reference set. Returns a per-file outcome.",

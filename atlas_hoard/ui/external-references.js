@@ -1376,9 +1376,38 @@
     const status = node("p", undefined, "reference-feedback");
     status.setAttribute("role", "status");
     const content = node("div");
-    panel.append(summary, controls, status, content);
+    const receiptActions = node("div", undefined, "reference-actions");
+    const saveReceipts = node("button", tr("Guardar recepciones como conjunto", "Save received files as a set"), "quiet");
+    saveReceipts.type = "button";
+    const savedSetLink = node("a", tr("Abrir conjunto guardado", "Open saved set"));
+    const setFeedback = node("span", undefined, "reference-feedback");
+    setFeedback.setAttribute("role", "status");
+    receiptActions.hidden = savedSetLink.hidden = true;
+    receiptActions.append(saveReceipts, savedSetLink, setFeedback);
+    panel.append(summary, controls, status, receiptActions, content);
     heading.append(panel);
-    let report, loading = false;
+    let report, loading = false, visibleReceipts = [];
+
+    saveReceipts.addEventListener("click", async () => {
+      const requestIds = visibleReceipts.map(item => item.receipt.request_id);
+      if (!requestIds.length) return;
+      saveReceipts.disabled = true;
+      savedSetLink.hidden = true;
+      setFeedback.textContent = tr("Guardando conjunto…", "Saving set…");
+      try {
+        const name = tr("Recepciones del proyecto", "Received files") + " · " + new Date().toLocaleString();
+        const result = await call("reference_set_from_deliveries", {
+          project_id:projectId, name, request_ids:requestIds,
+        });
+        savedSetLink.href = result.set.view_url;
+        savedSetLink.hidden = false;
+        setFeedback.textContent = tr("Conjunto guardado.", "Set saved.");
+      } catch {
+        setFeedback.textContent = tr("No se pudieron guardar las recepciones.", "Could not save the received files.");
+      } finally {
+        saveReceipts.disabled = false;
+      }
+    });
     const search = new URLSearchParams(globalThis.location?.search || "");
     const arrival = search.get("project") === projectId && (search.has("handoffs") || search.has("handoff_query"));
     if (arrival) {
@@ -1434,6 +1463,8 @@
         const {origin, label} = item.receipt.details;
         return matches(item.file.title, label, origin?.uri, origin?.locator);
       });
+      visibleReceipts = incoming;
+      receiptActions.hidden = incoming.length === 0;
       const outgoing = filter.value === "incoming" ? [] : report.outgoing.filter(item =>
         (filter.value !== "pending" || item.receipt.status !== "done") &&
         matches(item.title, item.file?.title, item.app, item.receipt.result?.uri));
@@ -1457,6 +1488,8 @@
       loading = true;
       status.textContent = tr("Consultando intercambios…", "Looking up handoffs…");
       content.replaceChildren();
+      visibleReceipts = [];
+      receiptActions.hidden = true;
       try {
         report = await call("project_handoffs", {project_id:projectId});
       } catch {
@@ -1472,6 +1505,8 @@
       rememberFilter();
       showShareLink();
       shareFeedback.textContent = "";
+      savedSetLink.hidden = true;
+      setFeedback.textContent = "";
       show();
     }
     filter.addEventListener("change", updateFilters);

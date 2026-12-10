@@ -52,13 +52,43 @@ class ReferenceSets:
                 "view_url": self._revision_view_url(file["id"], file["revision"]),
                 "present_when_saved": file["exists"],
             } for file in context["files"]]
-            set_id = secrets.token_hex(8)
-            self.db.execute(
-                "INSERT INTO reference_sets VALUES (?, ?, ?, ?, ?)",
-                (set_id, context["project_id"], name, canonical(files), time.time()),
-            )
-            row = self.db.execute("SELECT * FROM reference_sets WHERE id=?", (set_id,)).fetchone()
-            return {"ok": True, "set": self._reference_set(row)}
+            return self._write_reference_set(context["project_id"], name, files)
+
+    def _write_reference_set(self, project_id, name, files):
+        set_id = secrets.token_hex(8)
+        self.db.execute(
+            "INSERT INTO reference_sets VALUES (?, ?, ?, ?, ?)",
+            (set_id, project_id, name, canonical(files), time.time()),
+        )
+        row = self.db.execute("SELECT * FROM reference_sets WHERE id=?", (set_id,)).fetchone()
+        return {"ok": True, "set": self._reference_set(row)}
+
+    def reference_set_from_deliveries(self, args, caller):
+        caller = app_id(caller)
+        name = text(args.get("name", ""), "name") or "Received files"
+        with self._lock, self.db:
+            project = self._project(args.get("project_id"), caller)
+            files, seen = [], set()
+            for request_id in args.get("request_ids", []):
+                record = self._delivery_record(request_id)
+                if record is None or record["project_id"] != project["id"]:
+                    raise StoreError("delivery not found in this project", 404)
+                reference = json.loads(record["receipt"])["result"]
+                file_id, revision = record["file_id"], reference["revision"]
+                key = (file_id, revision)
+                if key in seen:
+                    continue
+                seen.add(key)
+                file, _ = self._file(file_id, caller, project["id"])
+                current = self._refresh(file, project)
+                copy = self._revision_copy_path(file_id, revision)
+                available = bool(copy and copy.is_file()) or (
+                    current["state"] == "available" and current["revision"] == revision
+                )
+                files.append({"uri": reference["uri"], "title": file["title"], "revision": revision,
+                              "view_url": self._revision_view_url(file_id, revision),
+                              "present_when_saved": available})
+            return self._write_reference_set(project["id"], name, files)
 
     def reference_set_keep(self, args, caller):
         saved, _ = self._reference_set_record(args, caller)

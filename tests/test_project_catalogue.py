@@ -2202,6 +2202,53 @@ def test_download_a_result_with_its_recorded_output_and_source_revisions(catalog
     page.close()
 
 
+def test_save_filtered_receipts_at_their_confirmed_revisions(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic received selection"})["project"]
+    args = {"project_id": project["id"]}
+    current, current_receipt = _synthetic_design_receipt(store, project, "rojo.csv", "red-receipt", {
+        "uri": "hoard://example/design/red", "locator": "part:red",
+    })
+    older, older_receipt = _synthetic_design_receipt(store, project, "azul.csv", "blue-receipt", {
+        "uri": "hoard://example/design/blue", "locator": "part:blue",
+    })
+    (Path(project["shared_path"]) / "azul.csv").write_bytes(b"Changed after receiving")
+    store.dispatch("atlas_file_resolve", {"file_id": older["id"]})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    summary = page.get_by_text("Intercambios del proyecto", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    panel.get_by_role("searchbox", name="Buscar intercambios").fill("azul")
+    panel.get_by_role("link", name="Abrir archivo · azul.csv", exact=True).wait_for()
+    panel.get_by_role("button", name="Guardar recepciones como conjunto", exact=True).click()
+    opened = panel.get_by_role("link", name="Abrir conjunto guardado", exact=True)
+    opened.wait_for()
+    selected, = mcp_call(base, token, "atlas_reference_sets", args)["sets"]
+    entry, = selected["files"]
+    assert entry["revision"] == older_receipt["result"]["revision"] and not entry["present_when_saved"]
+    assert opened.get_attribute("href") == selected["view_url"]
+    opened.click()
+    saved_panel = page.get_by_text(selected["name"], exact=True).locator("..")
+    saved_panel.get_by_role("link", name="azul.csv", exact=True).wait_for()
+    assert saved_panel.get_by_role("link", name="rojo.csv", exact=True).count() == 0
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    saved = mcp_call(base, token, "atlas_reference_set_from_deliveries", {
+        **args, "name": "Recepciones sintéticas", "request_ids": [current_receipt["request_id"],
+                                                                older_receipt["request_id"]],
+    })["set"]
+    assert [(file["uri"], file["revision"], file["present_when_saved"]) for file in saved["files"]] == [
+        (current["uri"], current["revision"], True), (older["uri"], older["revision"], False),
+    ]
+    page.close()
+
+
 def test_search_project_handoffs_and_reopen_the_shared_query(catalogue, headless, monkeypatch):
     from atlas_hoard.hoard_link import fam_open
 

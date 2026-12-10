@@ -774,7 +774,7 @@
         for (const entry of response.derived) {
           const row = node("li");
           const link = node("a", entry.output.title);
-          link.href = "/?file=" + encodeURIComponent(entry.output.id);
+          link.href = entry.output_view_url;
           row.append(link, node("p", entry.operation + " · v" + entry.version, "muted"));
           list.append(row);
         }
@@ -1418,7 +1418,7 @@
 
     function fileLink(file) {
       const link = node("a", file.title);
-      link.href = "/?file=" + encodeURIComponent(file.id);
+      link.href = file.view_url || "/?file=" + encodeURIComponent(file.id);
       return link;
     }
 
@@ -1446,15 +1446,15 @@
             row.append(fileLink(review.output), node("p", review.operation, "muted"));
             if (review.output_state === "missing") row.append(node("p", tr("No se encuentra la salida.", "The output is missing.")));
             if (review.output_state === "changed") row.append(node("p", tr("La revisión de la salida ha cambiado.", "The output revision has changed.")));
-            for (const [label, inputs] of [
-              [tr("Origen ausente", "Missing source"), review.missing_inputs],
-              [tr("Origen con una revisión distinta", "Source revision has changed"), review.changed_inputs],
-            ]) {
-              for (const file of inputs) {
-                const line = node("p", label + " · ");
-                line.append(fileLink(file));
-                row.append(line);
-              }
+            const sourceLabels = {
+              missing:tr("Origen ausente", "Missing source"),
+              changed:tr("Origen con una revisión distinta", "Source revision has changed"),
+              recorded:tr("Origen", "Source"),
+            };
+            for (const file of review.inputs) {
+              const line = node("p", sourceLabels[file.state] + " · ");
+              line.append(fileLink(file));
+              row.append(line);
             }
             if (review.recorded_state === "stale" && review.output_state === "recorded" &&
                 !review.missing_inputs.length && !review.changed_inputs.length) {

@@ -45,7 +45,7 @@ def catalogue():
          PROJECT, ["project_id"], True),
         ("atlas_project_bundle", "Get the local ZIP download URL for selected live project files in order, including a manifest of exact archived bytes and any missing files.",
          {**PROJECT, "file_ids": field("array", items=field())}, ["project_id", "file_ids"], True),
-        ("atlas_project_attention", "List missing registered files and reusable results affected by missing files or changes to registered revisions. Does not read file contents or refresh hashes.",
+        ("atlas_project_attention", "List missing files and affected reusable results, with links to the recorded input and output revisions. Does not read file contents or refresh hashes.",
          PROJECT, ["project_id"], True),
         ("atlas_catalogue_search", "Search registered files by title or path across projects available to the caller. Filter by sphere or availability. Returns 20 exact file addresses per page.",
          {"query": field(maxLength=200), "sphere": field(), "availability": field(enum=["all", "present", "missing"]),

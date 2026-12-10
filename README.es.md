@@ -31,7 +31,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 
 - **Proyectos fijados** conserva accesos directos en la barra lateral. Fija o quita el proyecto actual desde su vista Archivos.
 - **Abiertos recientemente** conserva accesos directos a proyectos y fichas de archivo en el mismo navegador.
-- **Pendientes del proyecto** reúne los archivos ausentes y los resultados afectados por una ausencia o por un cambio en las revisiones registradas. Cada entrada abre su ficha.
+- **Pendientes del proyecto** reúne los archivos ausentes y los resultados afectados por una ausencia o por un cambio en las revisiones registradas. Los enlaces del resultado abren las revisiones exactas de sus orígenes y su salida.
 - Los **Accesos del proyecto** en la vista Archivos llevan al registro en lote, la búsqueda de familia, la memoria central, las fuentes externas y las tarjetas de estudio.
 
 **Archivos**

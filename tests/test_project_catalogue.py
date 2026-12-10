@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+from urllib.parse import urlencode
 
 import pytest
 
@@ -376,6 +377,57 @@ def test_project_attention_links_missing_files_and_affected_results(catalogue, h
     assert result["output"]["id"] == output["id"]
     panel.get_by_role("link", name="render.txt").click()
     page.locator("#file-details").get_by_role("heading", name="render.txt").wait_for()
+
+
+def test_project_attention_opens_the_recorded_input_and_output_revisions(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic provenance"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    originals = {}
+    for name in ("source.txt", "report.txt", "context.txt"):
+        (folder / name).write_text(f"First version of {name}", encoding="utf-8")
+        file = store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"]
+        originals[name] = file
+        store.dispatch("atlas_file_revision_keep", {"file_id": file["id"], "revision": file["revision"]})
+    source, output, context = originals.values()
+    store.dispatch("atlas_derived_publish", {
+        **args, "source_ids": [source["id"], context["id"]],
+        "source_revisions": {file["id"]: file["revision"] for file in (source, context)},
+        "output_id": output["id"], "recipe": {"operation": "summary", "version": "1"},
+    })
+    for name in ("source.txt", "report.txt"):
+        (folder / name).write_text(f"Second version of {name}", encoding="utf-8")
+        store.dispatch("atlas_file_resolve", {"file_id": originals[name]["id"]})
+
+    report = mcp_call(base, token, "atlas_project_attention", args)
+    review, = report["results_to_review"]
+    inputs = {entry["id"]: entry for entry in review["inputs"]}
+    assert inputs[source["id"]]["state"] == "changed"
+    assert inputs[context["id"]]["state"] == "recorded"
+    assert review["output_state"] == "changed"
+    for entry in [*inputs.values(), review["output"]]:
+        assert entry["revision"] == originals[entry["title"]]["revision"]
+        assert entry["view_url"] == "/?" + urlencode({"file": entry["id"], "revision": entry["revision"]})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    summary = page.get_by_text("Pendientes del proyecto", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    assert panel.get_by_role("link", name="context.txt").get_attribute("href") == inputs[context["id"]]["view_url"]
+    assert panel.get_by_role("link", name="report.txt").get_attribute("href") == review["output"]["view_url"]
+    panel.get_by_role("link", name="source.txt").click()
+    revisions = page.get_by_text("Revisiones y sus derivados", exact=True).locator("..")
+    revisions.get_by_text("Revisión conservada en Atlas.", exact=True).wait_for()
+    assert revisions.get_by_role("combobox", name="Revisión", exact=True).input_value() == "1"
+    revisions.get_by_role("link", name="report.txt").click()
+    page.wait_for_url(base + review["output"]["view_url"])
+    revisions.get_by_text("Revisión conservada en Atlas.", exact=True).wait_for()
+    assert revisions.get_by_role("combobox", name="Revisión", exact=True).input_value() == "1"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
 
 
 def test_save_related_suggestion_with_its_locator(catalogue, headless, monkeypatch):
@@ -1324,7 +1376,7 @@ def test_a_revision_link_opens_the_exact_historical_view(catalogue, headless):
     link = panel.get_by_role("link", name="report.txt", exact=True)
     link.wait_for()
     assert panel.get_by_role("combobox", name="Revision", exact=True).input_value() == "1"
-    assert link.get_attribute("href") == "/?file=" + output["id"]
+    assert link.get_attribute("href") == "/?" + urlencode({"file": output["id"], "revision": output["revision"]})
     panel.get_by_text("The bytes for this revision are no longer available in Atlas.", exact=True).wait_for()
     panel.get_by_role("button", name="Copy revision link").click()
     panel.get_by_text("Address copied.", exact=True).wait_for()

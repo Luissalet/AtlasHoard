@@ -69,7 +69,7 @@ La lista **Abiertos recientemente** conserva las direcciones de proyectos y fich
 
 ## Pendientes del proyecto
 
-`atlas_project_attention` devuelve archivos ausentes y resultados reutilizables afectados por archivos ausentes o por diferencias entre las revisiones guardadas y las registradas. Las entradas incluyen la URI de las fichas. Para volver a calcular los hashes de un resultado se usa `atlas_derived_lookup`.
+`atlas_project_attention` devuelve archivos ausentes y resultados reutilizables afectados por archivos ausentes o por diferencias entre las revisiones guardadas y las registradas. Los resultados incluyen la URI, la huella registrada en el resultado y la dirección directa de cada revisión de origen y de salida. Para volver a calcular los hashes de un resultado se usa `atlas_derived_lookup`.
 
 ## Anclas multimodales
 

@@ -31,7 +31,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 
 - **Pinned projects** keeps direct links to projects in the sidebar. Pin or unpin the current project from its Files view.
 - **Recently opened** keeps direct links to projects and file cards in the same browser.
-- **Project items to review** lists missing registered files and reusable outputs affected by a missing file or a changed recorded revision. Open the corresponding file card from the report.
+- **Project items to review** lists missing registered files and reusable outputs affected by a missing file or a changed recorded revision. Result links open the exact input and output revisions.
 - **Project shortcuts** in the Files view jump to batch registration, family search, central memory, external sources and study cards.
 
 **Files**

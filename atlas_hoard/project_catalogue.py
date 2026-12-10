@@ -471,6 +471,8 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
                         "result_id": result["id"], "operation": recipe["operation"], "version": recipe["version"],
                         "source": summary(source["id"]), "source_revision": source["revision"],
                         "output": summary(output_id), "output_revision": result["output_revision"],
+                        "source_view_url": self._revision_view_url(source["id"], source["revision"]),
+                        "output_view_url": self._revision_view_url(output_id, result["output_revision"]),
                     })
             return {"ok": True, "file_id": selected["id"], "origins": origins, "outputs": outputs,
                     "copied_from": self._working_copy_origin(selected["id"])}
@@ -698,25 +700,33 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
                 else:
                     output_state = "recorded"
                 sources = json.loads(record["sources"])
-                missing_inputs, changed_inputs = [], []
+                inputs, missing_inputs, changed_inputs = [], [], []
                 for source in sources:
                     file = files[source["id"]]
+                    entry = self._attention_file(file, source["revision"])
                     if not file["exists"]:
-                        missing_inputs.append(self._attention_file(file))
+                        entry["state"] = "missing"
+                        missing_inputs.append(entry)
                     elif file["revision"] != source["revision"]:
-                        changed_inputs.append(self._attention_file(file))
+                        entry["state"] = "changed"
+                        changed_inputs.append(entry)
+                    else:
+                        entry["state"] = "recorded"
+                    inputs.append(entry)
                 if output_state != "recorded" or missing_inputs or changed_inputs or record["state"] == "stale":
                     results.append({
                         "id": record["id"], "operation": json.loads(record["recipe"])["operation"],
-                        "output": self._attention_file(output), "output_state": output_state,
-                        "missing_inputs": missing_inputs, "changed_inputs": changed_inputs,
+                        "output": self._attention_file(output, record["output_revision"]), "output_state": output_state,
+                        "inputs": inputs, "missing_inputs": missing_inputs, "changed_inputs": changed_inputs,
                         "recorded_state": record["state"],
                     })
             return {"ok": True, "missing_files": missing, "results_to_review": results}
 
-    @staticmethod
-    def _attention_file(file):
-        return {"id": file["id"], "title": file["title"], "uri": file["uri"]}
+    def _attention_file(self, file, revision=None):
+        entry = {"id": file["id"], "title": file["title"], "uri": file["uri"]}
+        if revision is not None:
+            entry.update(revision=revision, view_url=self._revision_view_url(file["id"], revision))
+        return entry
 
     def family_search(self, args, caller):
         with self._lock:

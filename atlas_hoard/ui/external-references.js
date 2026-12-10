@@ -268,14 +268,16 @@
     return details;
   }
 
-  function tablePreview(file, call) {
+  function tablePreview(file, call, revision) {
     const details = node("details");
     details.lang = tr("es", "en");
     const status = node("p", undefined, "reference-feedback");
     status.setAttribute("role", "status");
     const content = node("div", undefined, "table-wrap");
     content.setAttribute("data-hoard-links", "off");
-    details.append(node("summary", tr("Vista previa de tabla", "Table preview")), status, content);
+    const title = revision ? tr("Vista previa de tabla de esta revisión", "Table preview of this revision")
+      : tr("Vista previa de tabla", "Table preview");
+    details.append(node("summary", title), status, content);
     let loading = false;
     details.addEventListener("toggle", async () => {
       if (!details.open || loading) return;
@@ -284,10 +286,13 @@
       content.replaceChildren();
       const unavailable = tr("No se pudo leer la tabla.", "The table could not be read.");
       try {
-        const response = await call("file_table_preview", {file_id:file.id});
+        const response = await call("file_table_preview", {file_id:file.id, ...(revision ? {revision} : {})});
         if (response.state !== "ready") {
-          status.textContent = response.state === "missing"
-            ? tr("El archivo no está en su ruta.", "The file is missing from its path.") : unavailable;
+          const messages = {
+            missing:tr("El archivo no está en su ruta.", "The file is missing from its path."),
+            revision_unavailable:tr("Los bytes de esta revisión ya no están disponibles.", "The bytes for this revision are no longer available."),
+          };
+          status.textContent = messages[response.state] || unavailable;
           return;
         }
         if (!response.columns.length) {
@@ -756,7 +761,11 @@
           }
         }
         content.append(actions);
-        if (response.state === "available") content.append(textPreview(file.id, call, response.ref.revision));
+        const isTable = /\.(csv|tsv)$/i.test(file.relative_path || file.source_path || "");
+        if (response.state === "available") {
+          if (isTable) content.append(tablePreview(file, call, response.ref.revision));
+          content.append(textPreview(file.id, call, response.ref.revision));
+        }
         if (selected && response.history.length > 1) {
           content.append(revisionComparison(file, selected, response.history, call));
         }
@@ -768,8 +777,7 @@
         for (const receipt of response.datasets) {
           content.append(handoffLink(receipt, tr("Abrir conjunto de esta revisión", "Open dataset from this revision")));
         }
-        const path = file.relative_path || file.source_path || "";
-        if (response.state === "available" && /\.(csv|tsv)$/i.test(path)) {
+        if (response.state === "available" && isTable) {
           content.append(revisionDatasetSender(file, response.ref.revision, call, () => read(select.value)));
         }
         if (!response.derived.length) {

@@ -1457,6 +1457,45 @@ def test_a_revision_link_opens_the_exact_historical_view(catalogue, headless):
     page.close()
 
 
+def test_preview_a_table_from_the_selected_revision(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic inventory table"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.tsv"
+    old_rows = [f"Original {index}\t{index}" for index in range(1, 15)]
+    path.write_bytes(("item\tcantidad\n" + "\n".join(old_rows) + "\n").encode())
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.tsv",
+    })["file"]
+    args = {"file_id": file["id"]}
+    store.dispatch("atlas_file_revision_keep", {**args, "revision": file["revision"]})
+    path.write_bytes(b"item\tcantidad\nCurrent only\t99\n")
+    store.dispatch("atlas_file_resolve", args)
+
+    sample = mcp_call(base, token, "atlas_file_table_preview", {**args, "revision": "1"})
+    assert sample["revision"] == file["revision"]
+    assert sample["columns"] == ["item", "cantidad"]
+    assert sample["rows"] == [row.split("\t") for row in old_rows[:12]]
+    assert sample["truncated"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?" + urlencode({"file": file["id"], "revision": file["revision"]}))
+    revisions = page.get_by_text("Revisiones y sus derivados", exact=True).locator("..")
+    preview = revisions.get_by_text("Vista previa de tabla de esta revisión", exact=True)
+    preview.click()
+    table = revisions.get_by_role("table", name="synthetic.tsv")
+    table.get_by_role("cell", name="Original 12", exact=True).wait_for()
+    revisions.get_by_text("Se muestran las primeras filas.", exact=True).wait_for()
+    assert table.get_by_role("row").count() == 13
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    revisions.get_by_role("combobox", name="Revisión", exact=True).select_option("2")
+    preview.click()
+    table.get_by_role("cell", name="Current only", exact=True).wait_for()
+    assert table.get_by_role("row").count() == 2
+    page.close()
+
+
 def test_preview_exact_text_from_the_selected_revision(catalogue, headless):
     store, base, token = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Synthetic draft"})["project"]

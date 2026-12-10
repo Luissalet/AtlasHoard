@@ -51,7 +51,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Create and open working copy** registers fresh shared bytes from the selected revision. The source revision and the new file link to each other. **Publish copy origin** shares that exact revision with central memory.
 - **Compare revisions** shows added and removed lines from two available text revisions. A notice identifies a partial comparison or missing bytes.
 - **PDF preview** shows the first page from a search result or file card when PyMuPDF is available. The same panel opens the full original PDF in a new tab.
-- **Table preview** displays the header and first rows of a CSV or TSV from its search result or file card.
+- **Table preview** shows the header and first rows of a CSV or TSV from a search result or the file card. In **Revisions and their outputs**, the table preview reads the selected revision.
 - **Text preview** shows the beginning of a registered UTF-8 or UTF-16 file from a search result or its file card. **Preview this revision** reads the version selected in **Revisions and their outputs** and indicates when the sample is partial.
 - **Relink moved file** opens from a missing file card. It updates the location of a renamed or moved file inside the project while keeping its URI, anchors and revision history.
 - **Register files from a folder** finds unregistered files in a shared or native folder. Select several to register in one operation. Each file keeps its own result, so files that still need attention remain selected.

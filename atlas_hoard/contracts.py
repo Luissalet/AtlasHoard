@@ -138,7 +138,7 @@ def catalogue():
          {"file_id": field(), "before": field(), "after": field()}, ["file_id", "before", "after"], False),
         ("atlas_file_revision", "Resolve an observed revision of a file and find the registered outputs that used it. Refreshes the current revision, reports whether the selected bytes are still available, and provides a direct Atlas view for known revisions.",
          {"file_id": field(), "revision": field()}, ["file_id"], False),
-        ("atlas_file_table_preview", "Read the header and up to twelve rows of a registered CSV or TSV. An optional revision selects retained bytes. Reports missing, unsupported or unavailable input and indicates when the preview is partial.",
+        ("atlas_file_table_preview", "Read the header and up to twelve rows of a registered CSV or TSV. An optional revision selects its exact bytes. Reports partial or unavailable input.",
          {"file_id": field(), "revision": field()}, ["file_id"], False),
         ("atlas_file_preview", "Read the beginning of a registered UTF-8 or UTF-16 text file or an exact revision, without updating its revision. Reports partial or unavailable text.",
          {"file_id": field(), "revision": field()}, ["file_id"], True),

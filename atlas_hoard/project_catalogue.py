@@ -324,23 +324,26 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
         caller = app_id(caller)
         requested = args.get("revision")
         limit = 8192
+        if requested is not None:
+            return self._exact_text_excerpt(args.get("file_id"), caller, requested, limit)
         with self._lock:
             file, project = self._file(args.get("file_id"), caller)
-            if requested is None:
-                source = self._file_view(file, project)
-            else:
-                entry = self.db.execute(
-                    "SELECT revision, size FROM file_revisions WHERE file_id=? AND (revision=? OR CAST(seq AS TEXT)=?)",
-                    (file["id"], requested, str(requested)),
-                ).fetchone()
-        if requested is not None:
-            if entry is None:
-                return {"ok": True, "state": "revision_unavailable"}
-            sample = self._revision_text_sample(file["id"], caller, entry, limit=limit)
-            return {**sample, "revision": entry["revision"]}
+            source = self._file_view(file, project)
         if not source["exists"]:
             return {"ok": True, "state": "missing"}
         return self._file_excerpt(Path(source["path"]), limit)
+
+    def _exact_text_excerpt(self, file_id, caller, requested, limit):
+        with self._lock:
+            file, _ = self._file(file_id, caller)
+            entry = self.db.execute(
+                "SELECT revision, size FROM file_revisions WHERE file_id=? AND (revision=? OR CAST(seq AS TEXT)=?)",
+                (file["id"], requested, str(requested)),
+            ).fetchone()
+        if entry is None:
+            return {"ok": True, "state": "revision_unavailable"}
+        sample = self._revision_text_sample(file["id"], caller, entry, limit=limit)
+        return {**sample, "revision": entry["revision"]}
 
     def _file_excerpt(self, path, limit):
         try:
@@ -414,21 +417,21 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
                 "lines": lines, "truncated": old["truncated"] or new["truncated"]}
 
     def file_table_preview(self, args, caller):
+        caller = app_id(caller)
         with self._lock:
-            file, project = self._file(args.get("file_id"), app_id(caller))
+            file, project = self._file(args.get("file_id"), caller)
             source = self._file_view(file, project)
         path = Path(source["path"])
         suffix = path.suffix.lower()
         if suffix not in (".csv", ".tsv"):
             return {"ok": True, "state": "unsupported"}
-        if args.get("revision") is not None:
-            selection = self.file_revision(args, caller)
-            if selection["state"] != "available":
-                return {"ok": True, "state": "revision_unavailable"}
-            path, _, _ = self.download_source(file["id"], caller, selection["ref"]["revision"])
-        elif not source["exists"]:
+        requested = args.get("revision")
+        if requested is not None:
+            excerpt = self._exact_text_excerpt(file["id"], caller, requested, 32768)
+        elif source["exists"]:
+            excerpt = self._file_excerpt(path, 32768)
+        else:
             return {"ok": True, "state": "missing"}
-        excerpt = self._file_excerpt(path, 32768)
         if excerpt["state"] != "ready":
             return excerpt
         sample, truncated = excerpt["text"], excerpt["truncated"]
@@ -455,8 +458,11 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
             if not truncated:
                 return {"ok": True, "state": "unsupported"}
 
-        return {"ok": True, "state": "ready", "columns": rows[0] if rows else [],
-                "rows": rows[1:], "truncated": truncated}
+        preview = {"ok": True, "state": "ready", "columns": rows[0] if rows else [],
+                   "rows": rows[1:], "truncated": truncated}
+        if requested is not None:
+            preview["revision"] = excerpt["revision"]
+        return preview
 
     def _result_record(self, result_id, caller):
         with self._lock:

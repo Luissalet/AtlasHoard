@@ -2796,6 +2796,48 @@ def test_save_filtered_receipts_at_their_confirmed_revisions(catalogue, headless
     page.close()
 
 
+def test_append_visible_receipts_to_a_saved_set(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic received selection"})["project"]
+    args = {"project_id": project["id"]}
+    red, _ = _synthetic_design_receipt(store, project, "rojo.csv", "red-receipt", {
+        "uri": "hoard://example/design/red",
+    })
+    blue, receipt = _synthetic_design_receipt(store, project, "azul.csv", "blue-receipt", {
+        "uri": "hoard://example/design/blue",
+    })
+    saved = store.dispatch("atlas_reference_set_save", {
+        **args, "name": "Selección de revisión", "file_ids": [red["id"]],
+    })["set"]
+    (Path(project["shared_path"]) / "azul.csv").write_bytes(b"Changed after receiving")
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.goto(base + "/?" + urlencode({"project": project["id"], "handoffs": "incoming", "handoff_query": "azul"}))
+    panel = page.get_by_text("Intercambios del proyecto", exact=True).locator("..")
+    panel.get_by_text("Añadir recepciones a un conjunto", exact=True).click()
+    panel.get_by_role("combobox", name="Conjunto de destino").select_option(saved["id"])
+    add = panel.get_by_role("button", name="Añadir recepciones visibles")
+    add.click()
+    panel.get_by_text("Recepciones añadidas: 1.", exact=True).wait_for()
+    add.click()
+    panel.get_by_text("Recepciones añadidas: 0.", exact=True).wait_for()
+
+    updated, = mcp_call(base, token, "atlas_reference_sets", args)["sets"]
+    assert updated["id"] == saved["id"]
+    first, second = updated["files"]
+    assert first == saved["files"][0]
+    assert (second["uri"], second["revision"], second["present_when_saved"]) == (
+        blue["uri"], receipt["result"]["revision"], False,
+    )
+    panel.get_by_role("link", name="Abrir conjunto guardado", exact=True).click()
+    page.get_by_text(saved["name"], exact=True).locator("..").get_by_role("link", name="azul.csv").wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_search_project_handoffs_and_reopen_the_shared_query(catalogue, headless, monkeypatch):
     from atlas_hoard.hoard_link import fam_open
 

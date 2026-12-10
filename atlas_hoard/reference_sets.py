@@ -70,21 +70,32 @@ class ReferenceSets:
 
     def reference_set_from_deliveries(self, args, caller):
         caller = app_id(caller)
-        name = text(args.get("name", ""), "name") or "Received files"
         with self._lock, self.db:
-            project = self._project(args.get("project_id"), caller)
-            files, seen = [], set()
+            if args.get("id") is not None:
+                saved, project = self._reference_set_record(args, caller)
+            else:
+                saved = None
+                project = self._project(args.get("project_id"), caller)
+            files = saved["files"] if saved is not None else []
+            seen = {(entry["uri"], entry["revision"]) for entry in files}
+            previous_count = len(files)
             for request_id in args.get("request_ids", []):
                 record = self._delivery_record(request_id)
                 if record is None or record["project_id"] != project["id"]:
                     raise StoreError("delivery not found in this project", 404)
                 reference = json.loads(record["receipt"])["result"]
                 file_id, revision = record["file_id"], reference["revision"]
-                key = (file_id, revision)
+                key = (f"hoard://atlas/file/{file_id}", revision)
                 if key in seen:
                     continue
                 seen.add(key)
                 files.append(self._snapshot_reference(file_id, revision, project, caller))
+            if saved is not None:
+                added = len(files) - previous_count
+                if added:
+                    self._store_reference_set_files(saved)
+                return {"ok": True, "set": saved, "added": added}
+            name = text(args.get("name", ""), "name") or "Received files"
             return self._write_reference_set(project["id"], name, files)
 
     def _snapshot_reference(self, file_id, revision, project, caller):

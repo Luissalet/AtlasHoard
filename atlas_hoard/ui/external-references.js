@@ -1464,7 +1464,35 @@
     const setFeedback = node("span", undefined, "reference-feedback");
     setFeedback.setAttribute("role", "status");
     receiptActions.hidden = savedSetLink.hidden = true;
-    receiptActions.append(saveReceipts, savedSetLink, setFeedback);
+    const chooseSet = node("details");
+    const chooseLabel = node("label", tr("Conjunto de destino", "Destination set"));
+    const setChoice = node("select");
+    chooseLabel.append(setChoice);
+    const addReceipts = node("button", tr("Añadir recepciones visibles", "Add visible receipts"), "quiet");
+    addReceipts.type = "button";
+    const choicesFeedback = node("p", undefined, "reference-feedback");
+    choicesFeedback.setAttribute("role", "status");
+    chooseSet.append(node("summary", tr("Añadir recepciones a un conjunto", "Add receipts to a saved set")),
+      chooseLabel, addReceipts, choicesFeedback);
+    chooseSet.addEventListener("toggle", async () => {
+      if (!chooseSet.open) return;
+      setChoice.replaceChildren();
+      chooseLabel.hidden = addReceipts.hidden = true;
+      choicesFeedback.textContent = tr("Buscando conjuntos…", "Looking up saved sets…");
+      try {
+        const {sets} = await call("reference_sets", {project_id:projectId});
+        for (const saved of sets) {
+          const option = node("option", saved.name);
+          option.value = saved.id;
+          setChoice.append(option);
+        }
+        chooseLabel.hidden = addReceipts.hidden = !sets.length;
+        choicesFeedback.textContent = sets.length ? "" : tr("No hay conjuntos guardados.", "There are no saved sets.");
+      } catch {
+        choicesFeedback.textContent = tr("No se pudieron leer los conjuntos.", "Could not read the saved sets.");
+      }
+    });
+    receiptActions.append(saveReceipts, chooseSet, savedSetLink, setFeedback);
     const outgoingActions = node("div", undefined, "reference-actions");
     const resumeVisible = node("button", tr("Retomar envíos visibles", "Resume visible handoffs"), "quiet");
     resumeVisible.type = "button";
@@ -1495,26 +1523,31 @@
       }
     });
 
-    saveReceipts.addEventListener("click", async () => {
+    async function saveVisibleReceipts(destination) {
       const requestIds = visibleReceipts.map(item => item.receipt.request_id);
       if (!requestIds.length) return;
-      saveReceipts.disabled = true;
+      saveReceipts.disabled = addReceipts.disabled = true;
       savedSetLink.hidden = true;
       setFeedback.textContent = tr("Guardando conjunto…", "Saving set…");
       try {
-        const name = tr("Recepciones del proyecto", "Received files") + " · " + new Date().toLocaleString();
         const result = await call("reference_set_from_deliveries", {
-          project_id:projectId, name, request_ids:requestIds,
+          project_id:projectId, request_ids:requestIds, ...destination,
         });
         savedSetLink.href = result.set.view_url;
         savedSetLink.hidden = false;
-        setFeedback.textContent = tr("Conjunto guardado.", "Set saved.");
+        setFeedback.textContent = destination.id
+          ? tr(`Recepciones añadidas: ${result.added}.`, `Receipts added: ${result.added}.`)
+          : tr("Conjunto guardado.", "Set saved.");
       } catch {
         setFeedback.textContent = tr("No se pudieron guardar las recepciones.", "Could not save the received files.");
       } finally {
-        saveReceipts.disabled = false;
+        saveReceipts.disabled = addReceipts.disabled = false;
       }
-    });
+    }
+    saveReceipts.addEventListener("click", () => saveVisibleReceipts({
+      name:tr("Recepciones del proyecto", "Received files") + " · " + new Date().toLocaleString(),
+    }));
+    addReceipts.addEventListener("click", () => saveVisibleReceipts({id:setChoice.value}));
     const search = new URLSearchParams(globalThis.location?.search || "");
     const arrival = search.get("project") === projectId && (search.has("handoffs") || search.has("handoff_query"));
     if (arrival) {

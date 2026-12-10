@@ -37,7 +37,7 @@ La vista **Conjuntos guardados** permite buscar por nombre del conjunto o títul
 
 `atlas_reference_set_rename` cambia su nombre y conserva la dirección y las revisiones. `atlas_reference_set_remove` retira el conjunto del catálogo. La función conserva referencias y las fichas muestran la disponibilidad de los bytes de cada revisión.
 
-Con `atlas_reference_set_from_deliveries`, los recibos indicados se convierten en un conjunto que conserva las revisiones recibidas y el orden de la selección.
+Con `atlas_reference_set_from_deliveries`, los recibos indicados se convierten en un conjunto que conserva las revisiones recibidas y el orden de la selección. Al pasar el `id` de un conjunto existente, se incorporan al final las referencias exactas que falten y se devuelve el número añadido en `added`.
 
 `atlas_reference_set_add_revision` incorpora a un conjunto una versión registrada mediante su URI y su huella exacta. Repetir la referencia conserva una sola entrada y las revisiones distintas mantienen entradas propias.
 

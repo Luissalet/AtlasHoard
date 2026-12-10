@@ -1347,7 +1347,11 @@
     const share = node("div", undefined, "wide");
     const shareFeedback = node("p", undefined, "reference-feedback");
     shareFeedback.setAttribute("role", "status");
-    controls.append(label, share, shareFeedback);
+    const queryLabel = node("label", tr("Buscar intercambios", "Search handoffs"), "wide");
+    const query = node("input");
+    query.type = "search";
+    queryLabel.append(query);
+    controls.append(label, queryLabel, share, shareFeedback);
     const status = node("p", undefined, "reference-feedback");
     status.setAttribute("role", "status");
     const content = node("div");
@@ -1355,16 +1359,26 @@
     heading.append(panel);
     let report, loading = false;
     const search = new URLSearchParams(globalThis.location?.search || "");
-    const arrival = search.get("project") === projectId && search.has("handoffs");
-    if (arrival && [...filter.options].some(option => option.value === search.get("handoffs"))) {
-      filter.value = search.get("handoffs");
+    const arrival = search.get("project") === projectId && (search.has("handoffs") || search.has("handoff_query"));
+    if (arrival) {
+      query.value = search.get("handoff_query") || "";
+      if ([...filter.options].some(option => option.value === search.get("handoffs"))) {
+        filter.value = search.get("handoffs");
+      }
+    }
+
+    function applyFilters(address) {
+      address.searchParams.set("project", projectId);
+      address.searchParams.set("handoffs", filter.value);
+      const text = query.value.trim();
+      if (text) address.searchParams.set("handoff_query", text);
+      else address.searchParams.delete("handoff_query");
     }
 
     function showShareLink() {
       if (!globalThis.location?.href) return;
       const link = new URL(globalThis.location.pathname, globalThis.location.href);
-      link.searchParams.set("project", projectId);
-      link.searchParams.set("handoffs", filter.value);
+      applyFilters(link);
       share.replaceChildren(copyAddressButton(link.href, shareFeedback,
         tr("Copiar enlace de intercambios", "Copy handoffs link")));
     }
@@ -1373,8 +1387,7 @@
       if (!globalThis.location?.href) return;
       const current = new URL(globalThis.location.href);
       if (["file", "anchor", "result", "catalogue"].some(key => current.searchParams.has(key))) return;
-      current.searchParams.set("project", projectId);
-      current.searchParams.set("handoffs", filter.value);
+      applyFilters(current);
       globalThis.history?.replaceState(globalThis.history.state, "", current);
     }
 
@@ -1390,9 +1403,19 @@
     function show() {
       if (!report || loading) return;
       content.replaceChildren();
-      const incoming = filter.value !== "pending" ? report.incoming : [];
+      const fold = value => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+      const terms = fold(query.value.trim()).split(/\s+/).filter(Boolean);
+      function matches(...fields) {
+        const description = fold(fields.join(" "));
+        return terms.every(term => description.includes(term));
+      }
+      const incoming = filter.value === "pending" ? [] : report.incoming.filter(item => {
+        const {origin, label} = item.receipt.details;
+        return matches(item.file.title, label, origin?.uri, origin?.locator);
+      });
       const outgoing = filter.value === "incoming" ? [] : report.outgoing.filter(item =>
-        filter.value !== "pending" || item.receipt.status !== "done");
+        (filter.value !== "pending" || item.receipt.status !== "done") &&
+        matches(item.title, item.file?.title, item.app, item.receipt.result?.uri));
       section(tr("Recepciones", "Received"), incoming.map(item => {
         const row = node("li");
         const origin = node("a", tr("Abrir origen de la entrega", "Open delivery source"));
@@ -1424,18 +1447,21 @@
       }
     }
 
-    filter.addEventListener("change", () => {
+    function updateFilters() {
       rememberFilter();
       showShareLink();
       shareFeedback.textContent = "";
       show();
-    });
+    }
+    filter.addEventListener("change", updateFilters);
+    query.addEventListener("input", updateFilters);
     let focusOnArrival = arrival;
     panel.addEventListener("toggle", async () => {
       if (!panel.open) return;
       await load();
       if (focusOnArrival && panel.open && panel.isConnected) {
-        filter.focus({preventScroll:true});
+        const activeFilter = query.value ? query : filter;
+        activeFilter.focus({preventScroll:true});
         panel.scrollIntoView({block:"nearest"});
         focusOnArrival = false;
       }

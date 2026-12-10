@@ -33,6 +33,8 @@ A partir del identificador de un recibo, `atlas_delivery_origin_save` guarda la 
 
 `atlas_project_bundle` devuelve la dirección de descarga para los archivos seleccionados en un proyecto. La descarga genera un ZIP de los originales disponibles y un manifiesto con su orden, dirección y huella efectiva. El manifiesto indica también los archivos ausentes o que no se pudieron abrir.
 
+En la interfaz, **Buscar intercambios** filtra los recibos por texto junto al estado. El enlace de la vista conserva ambos campos.
+
 `atlas_project_handoffs` devuelve los envíos y recepciones del proyecto, con sus recibos y enlaces a las revisiones registradas. La vista del proyecto permite retomar un envío con la misma operación disponible en la ficha. La dirección del proyecto puede incluir `handoffs=all`, `handoffs=pending` o `handoffs=incoming` para abrir ese filtro.
 
 `atlas_file_outgoing_deliveries` lista los envíos de un archivo. `atlas_file_delivery_resume` consulta `family_delivery_get` en el destino y, si hace falta, repite el sobre guardado con el mismo identificador. Los resultados confirmados quedan en la ficha y en las referencias del proyecto.

@@ -81,7 +81,11 @@ def make_server(store, token, port=0):
             args = {"project_id": params.get("project_id", [""])[0], "file_ids": params.get("file_id", [])}
             with TemporaryFile() as output:
                 try:
-                    filename = store.write_project_bundle(args, caller, output)
+                    result_id = params.get("result_id", [None])[0]
+                    if result_id:
+                        filename = store.write_result_bundle(result_id, caller, output)
+                    else:
+                        filename = store.write_project_bundle(args, caller, output)
                 except StoreError as exc:
                     return self.reply({"ok": False, "error": str(exc)}, exc.status)
                 except OSError:

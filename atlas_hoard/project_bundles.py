@@ -5,9 +5,12 @@ import json
 import os
 from pathlib import Path
 import re
+from shutil import copyfileobj
+from tempfile import TemporaryFile
 from urllib.parse import urlencode
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from .revision_copies import copy_verified
 from .store import StoreError, app_id
 
 
@@ -27,15 +30,15 @@ class ProjectBundles:
         return project, files
 
     @staticmethod
-    def _bundle_filename(project):
-        title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", project["name"]).strip(" .")
+    def _bundle_filename(title):
+        title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", title).strip(" .")
         return f"{title or 'project'} - Atlas.zip"
 
     def project_bundle(self, args, caller):
         project, files = self._bundle_selection(args, caller)
         query = urlencode({"project_id": project["id"], "file_id": [file["id"] for file in files]}, doseq=True)
         return {"ok": True, "download_url": f"{PROJECT_BUNDLE_PATH}?{query}",
-                "filename": self._bundle_filename(project), "file_count": len(files)}
+                "filename": self._bundle_filename(project["name"]), "file_count": len(files)}
 
     def write_project_bundle(self, args, caller, stream):
         project, files = self._bundle_selection(args, caller)
@@ -45,7 +48,71 @@ class ProjectBundles:
             for file in files:
                 manifest["files"].append(self._bundle_entry(archive, file))
             archive.writestr("atlas-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
-        return self._bundle_filename(project)
+        return self._bundle_filename(project["name"])
+
+    def _result_bundle_record(self, result_id, caller):
+        with self._lock:
+            record = self.db.execute("SELECT * FROM results WHERE id=?", (result_id,)).fetchone()
+            if record is None:
+                raise StoreError("unknown result", 404)
+            project = self._project(record["project_id"], caller)
+            output, _ = self._file(record["output_id"], caller, project["id"])
+        return record, project, output
+
+    def result_bundle(self, args, caller):
+        record, _, output = self._result_bundle_record(args.get("result_id"), app_id(caller))
+        return {"ok": True, "download_url": PROJECT_BUNDLE_PATH + "?" + urlencode({"result_id": record["id"]}),
+                "filename": self._bundle_filename(output["title"]), "result_uri": f"hoard://atlas/result/{record['id']}"}
+
+    def write_result_bundle(self, result_id, caller, stream):
+        caller = app_id(caller)
+        record, project, output = self._result_bundle_record(result_id, caller)
+        manifest = {
+            "project": {"uri": f"hoard://atlas/project/{project['id']}", "title": project["name"]},
+            "result": {"uri": f"hoard://atlas/result/{record['id']}", "recipe": json.loads(record["recipe"])},
+            "files": [],
+        }
+        original = {"id": output["id"], "revision": record["output_revision"]}
+        with ZipFile(stream, "w", compression=ZIP_DEFLATED, compresslevel=3) as archive:
+            manifest["files"].append(self._bundle_revision(archive, project, original, "output", caller))
+            for source in json.loads(record["sources"]):
+                manifest["files"].append(self._bundle_revision(archive, project, source, "source", caller))
+            archive.writestr("atlas-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+        return self._bundle_filename(output["title"])
+
+    def _bundle_revision(self, archive, project, reference, role, caller):
+        file_id, revision = reference["id"], reference["revision"]
+        with self._lock:
+            file, _ = self._file(file_id, caller, project["id"])
+        entry = {
+            "role": role, "uri": f"hoard://atlas/file/{file_id}", "title": file["title"],
+            "revision": revision, "view_url": self._revision_view_url(file_id, revision),
+            "state": "revision_unavailable",
+        }
+        try:
+            path, filename, _ = self.download_source(file_id, caller, revision)
+            source = path.open("rb")
+        except StoreError as exc:
+            if exc.status != 404:
+                raise
+            return entry
+        except FileNotFoundError:
+            return entry
+        except OSError:
+            return {**entry, "state": "unavailable"}
+        with source, TemporaryFile() as staging:
+            try:
+                size = os.fstat(source.fileno()).st_size
+                if not copy_verified(source, staging, revision, size):
+                    return entry
+            except OSError:
+                return {**entry, "state": "unavailable"}
+            staging.seek(0)
+            folder = "output" if role == "output" else f"sources/{file_id}"
+            name = f"{folder}/{filename}"
+            with archive.open(name, "w", force_zip64=True) as member:
+                copyfileobj(staging, member, length=64 * 1024)
+        return {**entry, "state": "included", "entry": name, "size_bytes": size}
 
     @staticmethod
     def _bundle_entry(archive, file):

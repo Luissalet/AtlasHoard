@@ -775,7 +775,8 @@
           const row = node("li");
           const link = node("a", entry.output.title);
           link.href = entry.output_view_url;
-          row.append(link, node("p", entry.operation + " · v" + entry.version, "muted"));
+          row.append(link, node("p", entry.operation + " · v" + entry.version, "muted"),
+            resultBundleAction(entry.result_id, call));
           list.append(row);
         }
         content.append(node("h3", tr("Derivados de esta revisión", "Outputs of this revision")), list);
@@ -1460,6 +1461,7 @@
                 !review.missing_inputs.length && !review.changed_inputs.length) {
               row.append(node("p", tr("El resultado está marcado para regenerar.", "The result is marked for regeneration.")));
             }
+            row.append(resultBundleAction(review.id, call));
             list.append(row);
           }
           results.append(node("h3", tr("Resultados por revisar", "Results to review")), list);
@@ -1479,6 +1481,34 @@
     refresh.addEventListener("click", load);
   }
 
+  async function downloadArchive(button, status, call, tool, args) {
+    button.disabled = true;
+    status.textContent = tr("Preparando la descarga…", "Preparing the download…");
+    try {
+      const archive = await call(tool, args);
+      const link = node("a");
+      link.href = archive.download_url;
+      link.download = archive.filename;
+      link.click();
+      status.textContent = tr("Descarga del ZIP solicitada.", "ZIP download requested.");
+    } catch {
+      status.textContent = tr("No se pudo preparar la descarga.", "Could not prepare the download.");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function resultBundleAction(resultId, call) {
+    const actions = node("div", undefined, "reference-actions");
+    const button = node("button", tr("Descargar resultado en ZIP", "Download result as ZIP"), "quiet");
+    button.type = "button";
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    button.addEventListener("click", () => downloadArchive(button, status, call, "result_bundle", {result_id:resultId}));
+    actions.append(button, status);
+    return actions;
+  }
+
   function attachProjectBundle(projectId, call) {
     const panel = document.querySelector?.(".context-references");
     if (!panel) return;
@@ -1491,26 +1521,14 @@
     actions.append(button, status);
     panel.append(actions);
 
-    button.addEventListener("click", async () => {
+    status.setAttribute("role", "status");
+    button.addEventListener("click", () => {
       const fileIds = referenceDrafts.get(projectId)?.ids || [];
       if (!fileIds.length) {
         status.textContent = tr("Añade los archivos que quieres incluir.", "Add the files you want to include.");
         return;
       }
-      button.disabled = true;
-      status.textContent = tr("Preparando la descarga…", "Preparing the download…");
-      try {
-        const archive = await call("project_bundle", {project_id:projectId, file_ids:[...fileIds]});
-        const link = node("a");
-        link.href = archive.download_url;
-        link.download = archive.filename;
-        link.click();
-        status.textContent = tr("Descarga del ZIP solicitada.", "ZIP download requested.");
-      } catch {
-        status.textContent = tr("No se pudo preparar la descarga.", "Could not prepare the download.");
-      } finally {
-        button.disabled = false;
-      }
+      return downloadArchive(button, status, call, "project_bundle", {project_id:projectId, file_ids:[...fileIds]});
     });
   }
 

@@ -1653,6 +1653,65 @@ def test_download_the_reference_selection_as_a_zip_with_an_exact_manifest(catalo
     page.close()
 
 
+def test_download_a_result_with_its_recorded_output_and_source_revisions(catalogue, headless):
+    from zipfile import ZipFile
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic result"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    originals = {
+        "report.txt": b"Historical report",
+        "source.txt": b"Historical source",
+        "notes.txt": b"Unpreserved notes",
+    }
+    files = {}
+    for name, content in originals.items():
+        (folder / name).write_bytes(content)
+        files[name] = store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"]
+    output, source, notes = files.values()
+    for file in (output, source):
+        store.dispatch("atlas_file_revision_keep", {"file_id": file["id"], "revision": file["revision"]})
+    recipe = {"operation": "summary", "version": "1"}
+    result = store.dispatch("atlas_derived_publish", {
+        **args, "source_ids": [source["id"], notes["id"]],
+        "source_revisions": {file["id"]: file["revision"] for file in (source, notes)},
+        "output_id": output["id"], "recipe": recipe,
+    })
+    for name in originals:
+        (folder / name).write_bytes(b"New content at the same path")
+        store.dispatch("atlas_file_resolve", {"file_id": files[name]["id"]})
+
+    descriptor = mcp_call(base, token, "atlas_result_bundle", {"result_id": result["id"]})
+    assert descriptor["result_uri"] == result["uri"]
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB", accept_downloads=True)
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_text("Project items to review", exact=True).click()
+    with page.expect_download() as downloaded:
+        page.get_by_role("button", name="Download result as ZIP", exact=True).click()
+    download = downloaded.value
+    assert download.url == base + descriptor["download_url"]
+    assert download.suggested_filename == descriptor["filename"]
+    with ZipFile(download.path()) as archive:
+        manifest = json.loads(archive.read("atlas-manifest.json"))
+        assert manifest["result"]["uri"] == result["uri"]
+        assert {key: manifest["result"]["recipe"][key] for key in recipe} == recipe
+        assert manifest["files"][0]["role"] == "output"
+        entries = {entry["title"]: entry for entry in manifest["files"]}
+        assert set(entries) == set(originals)
+        for name, entry in entries.items():
+            assert entry["revision"] == files[name]["revision"]
+            if name == "notes.txt":
+                assert entry["state"] == "revision_unavailable" and "entry" not in entry
+            else:
+                assert entry["state"] == "included"
+                assert archive.read(entry["entry"]) == originals[name]
+        assert len(archive.namelist()) == 3
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_project_handoff_filter_opens_and_survives_reload_from_its_link(catalogue, headless, monkeypatch):
     store, base, _ = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]

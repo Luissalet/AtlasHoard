@@ -88,6 +88,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
             "atlas_catalogue_unpin": self.catalogue_unpin,
             "atlas_project_attention": self.project_attention,
             "atlas_project_bundle": self.project_bundle,
+            "atlas_result_bundle": self.result_bundle,
             "atlas_project_handoffs": self.project_handoffs,
             "atlas_project_pins": self.project_pins,
             "atlas_project_pin_set": self.project_pin_set,

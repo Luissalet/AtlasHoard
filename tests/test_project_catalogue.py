@@ -1213,6 +1213,65 @@ def test_receive_a_design_table_with_its_design_and_exact_revision(catalogue, he
     page.close()
 
 
+def _synthetic_design_receipt(store, project, name, request_id, origin):
+    path = Path(project["shared_path"]) / name
+    path.write_bytes(b"part,length\nblue,2\n")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": f"shared/{name}",
+    })["file"]
+    receipt = store.dispatch("register_design_table", {
+        "v": 1, "request_id": request_id, "flow_id": "synthetic-flow", "origin": origin,
+        "project": {"uri": f"hoard://atlas/project/{project['id']}"},
+        "scope": {"sphere": project["sphere"], "project": project["id"]},
+        "payload": {
+            "table": {"file": {"uri": file["uri"], "revision": file["revision"]}, "mime": "text/csv",
+                      "sha256": file["revision"].removeprefix("sha256:"), "size_bytes": file["size"]},
+            "design": origin, "columns": [{"name": "length", "type": "number"}],
+        },
+    })
+    assert receipt["status"] == "done"
+    return file, receipt
+
+
+def test_save_a_received_source_with_its_locator(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_open
+
+    store, base, token = catalogue
+    monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic dispatch"})["project"]
+    args = {"project_id": project["id"]}
+    origin = {"uri": "hoard://example/design/sample", "locator": "part:blue panel", "revision": "design-rev-2"}
+    file, receipt = _synthetic_design_receipt(store, project, "synthetic.csv", "synthetic-receipt", origin)
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    family_links = page.get_by_text("Enlaces guardados de la familia", exact=True)
+    family_links.click()
+    handoffs = page.get_by_text("Intercambios del proyecto", exact=True)
+    handoffs.click()
+    handoffs.locator("..").get_by_role("button", name="Guardar origen en el proyecto", exact=True).click()
+    handoffs.locator("..").get_by_text("Origen guardado en el proyecto.", exact=True).wait_for()
+    family_links.locator("..").get_by_role("link", name="synthetic.csv", exact=True).wait_for()
+    expected = {"uri": origin["uri"], "locator": origin["locator"], "title": file["title"]}
+    assert mcp_call(base, token, "atlas_family_references", args)["references"] == [expected]
+    assert mcp_call(base, token, "atlas_delivery_origin_save", {"request_id": receipt["request_id"]})["reference"] == expected
+
+    store.dispatch("atlas_family_reference_save", {
+        **args, "uri": origin["uri"] + "#part%3Ablue%20panel", "title": "Synthetic assembly",
+    })
+    page.goto(base + "/?file=" + file["id"])
+    deliveries = page.get_by_text("Entregas de otras aplicaciones", exact=True)
+    deliveries.click()
+    deliveries.locator("..").get_by_role("button", name="Guardar origen en el proyecto", exact=True).click()
+    deliveries.locator("..").get_by_text("Origen guardado en el proyecto.", exact=True).wait_for()
+    assert mcp_call(base, token, "atlas_family_references", args)["references"] == [
+        {**expected, "title": "Synthetic assembly"},
+    ]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_keep_a_revision_and_download_it_after_the_original_changes(catalogue, headless):
     store, base, token = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]

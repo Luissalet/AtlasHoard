@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from urllib.parse import quote
 
 from .hoard_link import fam_open
 from .store import StoreError, app_id, canonical
@@ -30,6 +31,21 @@ class FileHandoffs:
             file, _ = self._file(args.get("file_id"), app_id(caller))
             rows = self.db.execute("SELECT receipt FROM file_deliveries WHERE file_id=? ORDER BY rowid DESC", (file["id"],))
             return {"ok": True, "deliveries": [json.loads(row["receipt"]) for row in rows]}
+
+    def delivery_origin_save(self, args, caller):
+        with self._lock:
+            record = self._delivery_record(args.get("request_id"))
+            if record is None:
+                raise StoreError("delivery not found", 404)
+            details = json.loads(record["receipt"])["details"]
+            origin = details["origin"]
+            uri = origin["uri"]
+            if origin.get("locator"):
+                uri = uri.partition("#")[0] + "#" + quote(origin["locator"], safe="")
+            return self.family_reference_save(
+                {"project_id": record["project_id"], "uri": uri, "title": details["label"]},
+                caller, preserve_title=True,
+            )
 
     def register_work_file(self, args, caller):
         return self._receive_file("register_work_file", args, caller, self._work_file_asset)

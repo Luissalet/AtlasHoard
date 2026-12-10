@@ -817,6 +817,29 @@
     return details;
   }
 
+  function deliveryOriginAction(receipt, call) {
+    const actions = node("div", undefined, "reference-actions");
+    const save = node("button", tr("Guardar origen en el proyecto", "Save source to the project"), "quiet");
+    save.type = "button";
+    const status = node("span", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      status.textContent = tr("Guardando origen…", "Saving source…");
+      try {
+        await call("delivery_origin_save", {request_id:receipt.request_id});
+        status.textContent = tr("Origen guardado en el proyecto.", "Source saved to the project.");
+        refreshOpenFamilyLinks();
+      } catch {
+        status.textContent = tr("No se pudo guardar el origen.", "Could not save the source.");
+      } finally {
+        save.disabled = false;
+      }
+    });
+    actions.append(save, status);
+    return actions;
+  }
+
   function fileDeliveries(file, call) {
     const details = node("details", undefined, "external-references");
     details.lang = tr("es", "en");
@@ -834,7 +857,8 @@
           const row = node("li");
           const origin = node("a", tr("Abrir origen de la entrega", "Open delivery source"));
           origin.href = familyAddress(receipt.details.origin);
-          row.append(node("p", receipt.details.label), origin, node("p", receipt.result.revision, "path"));
+          row.append(node("p", receipt.details.label), origin, deliveryOriginAction(receipt, call),
+            node("p", receipt.result.revision, "path"));
           if (receipt.details.design) {
             const design = node("a", tr("Abrir diseño asociado", "Open linked design"));
             design.href = familyAddress(receipt.details.design);
@@ -1373,7 +1397,8 @@
         const row = node("li");
         const origin = node("a", tr("Abrir origen de la entrega", "Open delivery source"));
         origin.href = familyAddress(item.receipt.details.origin);
-        row.append(node("p", item.receipt.details.label), handoffFileLink(item.file), origin);
+        row.append(node("p", item.receipt.details.label), handoffFileLink(item.file), origin,
+          deliveryOriginAction(item.receipt, call));
         return row;
       }));
       section(tr("Envíos", "Sent"), outgoing.map(item => outgoingDeliveryRow(item, call, status, async () => {

@@ -21,6 +21,8 @@ transformaciones y no modifica los originales.
 
 ## Vista previa de texto
 
+A partir del identificador de un recibo, `atlas_delivery_origin_save` guarda la URI y el localizador de su origen en las referencias de familia del proyecto. Si ya existe el enlace, conserva el título que tenía.
+
 `atlas_result_lineage_publish` publica los vínculos de un resultado con todos sus orígenes en la memoria central. Incluye la huella y el enlace directo de la salida y del origen de cada vínculo, e informa del estado de cada publicación.
 
 `atlas_result_keep` conserva la salida de un resultado y sus orígenes en las revisiones registradas. Informa del estado y del enlace a la revisión de cada archivo.

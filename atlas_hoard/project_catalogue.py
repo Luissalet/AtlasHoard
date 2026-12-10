@@ -71,6 +71,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             "register_design_table": self.register_design_table,
             "family_delivery_get": self.family_delivery_get,
             "atlas_file_deliveries": self.file_deliveries,
+            "atlas_delivery_origin_save": self.delivery_origin_save,
             "atlas_file_outgoing_deliveries": self.file_outgoing_deliveries,
             "atlas_file_delivery_resume": self.file_delivery_resume,
             "atlas_files_register_batch": self.register_files,
@@ -854,7 +855,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             )
             return {"ok": True, "references": [dict(row) for row in rows]}
 
-    def family_reference_save(self, args, caller):
+    def family_reference_save(self, args, caller, *, preserve_title=False):
         address = fam_open.parse(args.get("uri"))
         if not address or not address["id"]:
             raise StoreError("use a family element address")
@@ -862,19 +863,19 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
         with self._lock, self.db:
             project = self._project(args.get("project_id"), app_id(caller))
             uri, locator = address["uri"], address["locator"] or ""
-            self._save_family_reference(project["id"], uri, locator, title)
+            self._save_family_reference(project["id"], uri, locator, title, preserve_title=preserve_title)
             row = self.db.execute(
                 "SELECT uri, locator, title FROM family_references WHERE project_id=? AND uri=? AND locator=?",
                 (project["id"], uri, locator),
             ).fetchone()
             return {"ok": True, "reference": dict(row)}
 
-    def _save_family_reference(self, project_id, uri, locator, title):
+    def _save_family_reference(self, project_id, uri, locator, title, *, preserve_title=False):
         self.db.execute(
             """INSERT INTO family_references VALUES (?, ?, ?, ?)
                ON CONFLICT(project_id, uri, locator) DO UPDATE SET title=excluded.title
-               WHERE excluded.title != ''""",
-            (project_id, uri, locator, title),
+               WHERE excluded.title != '' AND ? = 0""",
+            (project_id, uri, locator, title, preserve_title),
         )
 
     def family_reference_publish(self, args, caller):

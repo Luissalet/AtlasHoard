@@ -763,6 +763,79 @@ def test_publish_file_dependency_to_central_memory(catalogue, headless, monkeypa
     assert published[0]["scope"] == {"sphere": "work", "project": project["id"]}
 
 
+def test_publish_all_result_links_with_their_exact_revisions(catalogue, headless, monkeypatch):
+    from atlas_hoard.hoard_link import fam_know
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic lineage", "sphere": "work"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    files = {}
+    for name in ("source.txt", "notes.txt", "report.txt"):
+        (folder / name).write_bytes(f"Initial {name}".encode())
+        files[name] = store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"]
+    source, notes, output = files.values()
+    result = store.dispatch("atlas_derived_publish", {
+        **args, "source_ids": [source["id"], notes["id"]],
+        "source_revisions": {file["id"]: file["revision"] for file in (source, notes)},
+        "output_id": output["id"], "recipe": {"operation": "summary", "version": "1"},
+    })
+    for name, file in files.items():
+        (folder / name).write_bytes(f"Revised {name}".encode())
+        store.dispatch("atlas_file_resolve", {"file_id": file["id"]})
+
+    cards, published = {}, []
+    unavailable = {notes["uri"]}
+
+    def memory_get(uri, **opts):
+        return {"ok": True, "result": {"items": [cards[uri]] if uri in cards else []}}
+
+    def memory_remember(item, **opts):
+        cards[item["uri"]] = item
+        return {"ok": True}
+
+    def publish_relation(app, tool, arguments, **opts):
+        assert (app, tool) == ("mopple", "mopple_relate")
+        published.append(arguments)
+        return {"ok": arguments["to_uri"] not in unavailable, "result": {"ok": True}}
+
+    monkeypatch.setattr(fam_know, "get", memory_get)
+    monkeypatch.setattr(fam_know, "remember", memory_remember)
+    monkeypatch.setattr(family, "call", publish_relation)
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    page.get_by_text("Project items to review", exact=True).click()
+    with page.expect_response(lambda response: response.request.method == "POST"
+                              and "result_lineage_publish" in (response.request.post_data or "")) as publication:
+        page.get_by_role("button", name="Publish result links", exact=True).click()
+    assert publication.value.ok, publication.value.json()
+    by_uri = {link["uri"]: link["state"] for link in publication.value.json()["result"]["links"]}
+    assert by_uri == {source["uri"]: "linked", notes["uri"]: "unavailable"}
+    page.get_by_text("Links published: 1 of 2. Awaiting confirmation: notes.txt.", exact=True).wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+    unavailable.clear()
+    response = mcp_call(base, token, "atlas_result_lineage_publish", {"result_id": result["id"]})
+    assert {link["uri"]: link["state"] for link in response["links"]} == {source["uri"]: "linked", notes["uri"]: "linked"}
+    assert set(cards) == {file["uri"] for file in files.values()}
+    assert len(published) == 4
+    first = {arguments["to_uri"]: arguments for arguments in published[:2]}
+    assert first == {arguments["to_uri"]: arguments for arguments in published[2:]}
+    for file in (source, notes):
+        relation = first[file["uri"]]
+        assert relation["rel"] == "derived_from"
+        assert relation["scope"] == {"sphere": "work", "project": project["id"]}
+        provenance = relation["source"]
+        assert provenance["result_uri"] == result["uri"]
+        for key, registered in (("origin", file), ("result", output)):
+            assert provenance[key] == {
+                "uri": registered["uri"], "revision": registered["revision"],
+                "view_url": "/?" + urlencode({"file": registered["id"], "revision": registered["revision"]}),
+            }
+
+
 def test_pinned_project_reopens_from_the_sidebar(catalogue, headless):
     store, base, token = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]

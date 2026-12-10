@@ -21,6 +21,8 @@ transformaciones y no modifica los originales.
 
 ## Vista previa de texto
 
+`atlas_result_lineage_publish` publica los vínculos de un resultado con todos sus orígenes en la memoria central. Incluye la huella y el enlace directo de la salida y del origen de cada vínculo, e informa del estado de cada publicación.
+
 `atlas_result_keep` conserva la salida de un resultado y sus orígenes en las revisiones registradas. Informa del estado y del enlace a la revisión de cada archivo.
 
 `atlas_result_bundle` devuelve la dirección del ZIP de un resultado. El manifiesto registra la receta, la identidad y la huella exacta de cada archivo. Solo incluye bytes que coincidan con esas huellas y marca las revisiones no disponibles.

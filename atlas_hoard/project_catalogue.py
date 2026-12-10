@@ -3,6 +3,7 @@
 from pathlib import Path
 import base64
 import codecs
+from concurrent.futures import ThreadPoolExecutor
 import csv
 from difflib import unified_diff
 import hashlib
@@ -90,6 +91,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
             "atlas_project_bundle": self.project_bundle,
             "atlas_result_bundle": self.result_bundle,
             "atlas_result_keep": self.result_keep,
+            "atlas_result_lineage_publish": self.result_lineage_publish,
             "atlas_project_handoffs": self.project_handoffs,
             "atlas_project_pins": self.project_pins,
             "atlas_project_pin_set": self.project_pin_set,
@@ -521,21 +523,49 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
             return {"ok": True, "file_id": selected["id"], "origins": origins, "outputs": outputs,
                     "copied_from": self._working_copy_origin(selected["id"])}
 
-    def file_lineage_publish(self, args, caller):
-        caller = app_id(caller)
+    def _result_lineage_edges(self, result_id, caller, source_id=None):
         with self._lock:
-            result = self.db.execute("SELECT * FROM results WHERE id=?", (args.get("result_id"),)).fetchone()
-            if result is None:
-                raise StoreError("result not found", 404)
-            project_id = result["project_id"]
-            self._project(project_id, caller)
-            source_id = args.get("source_id")
-            sources = json.loads(result["sources"])
-            if not any(source["id"] == source_id for source in sources):
-                raise StoreError("file is not an origin of this result", 404)
-            output = self._reference_item({"project_id": project_id, "file_id": result["output_id"]}, caller)
-            source = self._reference_item({"project_id": project_id, "file_id": source_id}, caller)
-        return self._publish_lineage_pair(output, source)
+            result, project, output = self._result_record(result_id, caller)
+            inputs = json.loads(result["sources"])
+            if source_id is not None:
+                inputs = [reference for reference in inputs if reference["id"] == source_id]
+                if not inputs:
+                    raise StoreError("file is not an origin of this result", 404)
+            output_item = self._reference_item({"project_id": project["id"], "file_id": output["id"]}, caller)
+            output_ref = {"uri": output_item["uri"], "revision": result["output_revision"],
+                          "view_url": self._revision_view_url(output["id"], result["output_revision"])}
+            recipe = json.loads(result["recipe"])
+            edges = []
+            for reference in inputs:
+                source = self._reference_item({"project_id": project["id"], "file_id": reference["id"]}, caller)
+                origin = {"uri": source["uri"], "revision": reference["revision"],
+                          "view_url": self._revision_view_url(reference["id"], reference["revision"])}
+                provenance = {"operation": recipe["operation"], "version": recipe["version"],
+                              "result_uri": f"hoard://atlas/result/{result['id']}",
+                              "origin": origin, "result": output_ref}
+                edges.append((source, provenance))
+        return output_item, edges
+
+    def file_lineage_publish(self, args, caller):
+        output, edges = self._result_lineage_edges(args.get("result_id"), app_id(caller), args.get("source_id") or "")
+        source, provenance = edges[0]
+        return self._publish_lineage_pair(output, source, provenance)
+
+    def result_lineage_publish(self, args, caller):
+        result_id = args.get("result_id")
+        output, edges = self._result_lineage_edges(result_id, app_id(caller))
+        published = self._publish_memory_item(output)
+
+        def publish(edge):
+            source, provenance = edge
+            response = published
+            if published["state"] == "available":
+                response = self._publish_lineage_source(output, source, provenance)
+            return {"state": response["state"], "title": source["title"], **provenance["origin"]}
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            links = list(executor.map(publish, edges))
+        return {"ok": True, "result_id": result_id, "links": links}
 
     def file_revision_origin_publish(self, args, caller):
         caller = app_id(caller)
@@ -556,10 +586,15 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
                 "source_revision": origin["revision"], "source_view_url": origin["view_url"]}
 
     def _publish_lineage_pair(self, output, source, provenance=None):
-        for item in (output, source):
-            published = self._publish_memory_item(item)
-            if published["state"] != "available":
-                return published
+        published = self._publish_memory_item(output)
+        if published["state"] != "available":
+            return published
+        return self._publish_lineage_source(output, source, provenance)
+
+    def _publish_lineage_source(self, output, source, provenance):
+        published = self._publish_memory_item(source)
+        if published["state"] != "available":
+            return published
         relation = {
             "from_uri": output["uri"], "to_uri": source["uri"], "rel": "derived_from",
             "scope": output["scope"], "from_label": output["title"], "to_label": source["title"],

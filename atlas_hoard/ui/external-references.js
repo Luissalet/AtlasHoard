@@ -1505,6 +1505,33 @@
     }
   }
 
+  function resultPublication(resultId, call) {
+    const button = node("button", tr("Publicar vínculos del resultado", "Publish result links"), "quiet");
+    button.type = "button";
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      status.textContent = tr("Publicando vínculos…", "Publishing links…");
+      try {
+        const response = await call("result_lineage_publish", {result_id:resultId});
+        const remaining = response.links.filter(link => link.state !== "linked");
+        const total = response.links.length;
+        const linked = total - remaining.length;
+        status.textContent = tr(`Vínculos publicados: ${linked} de ${total}.`, `Links published: ${linked} of ${total}.`);
+        if (remaining.length) {
+          const names = remaining.map(link => link.title).join(", ");
+          status.textContent += " " + tr(`Pendientes de confirmar: ${names}.`, `Awaiting confirmation: ${names}.`);
+        }
+      } catch {
+        status.textContent = tr("No se pudieron publicar los vínculos.", "Could not publish the links.");
+      } finally {
+        button.disabled = false;
+      }
+    });
+    return {button, status};
+  }
+
   function resultActions(resultId, call) {
     const group = node("div");
     const actions = node("div", undefined, "reference-actions");
@@ -1546,8 +1573,9 @@
         keep.disabled = false;
       }
     });
-    actions.append(keep, download);
-    group.append(actions, status, missing, downloadStatus);
+    const publication = resultPublication(resultId, call);
+    actions.append(keep, download, publication.button);
+    group.append(actions, status, missing, downloadStatus, publication.status);
     return group;
   }
 

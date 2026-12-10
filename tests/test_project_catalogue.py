@@ -2070,6 +2070,37 @@ def test_share_and_open_the_exact_reference_set(catalogue, headless):
     page.close()
 
 
+def test_rename_a_saved_set_and_keep_its_direct_link(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic named set"})["project"]
+    args = {"project_id": project["id"]}
+    path = Path(project["shared_path"]) / "synthetic.txt"
+    path.write_bytes(b"Illustrative report")
+    file = store.dispatch("atlas_file_register", {**args, "relative_path": "shared/synthetic.txt"})["file"]
+    saved = store.dispatch("atlas_reference_set_save", {
+        **args, "name": "Recepciones sintéticas", "file_ids": [file["id"]],
+    })["set"]
+    shared = base + saved["view_url"]
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(shared)
+    panel = page.get_by_text(saved["name"], exact=True).locator("..")
+    panel.get_by_text("Cambiar nombre del conjunto", exact=True).click()
+    panel.get_by_label("Nuevo nombre").fill("Material para el cuaderno")
+    panel.get_by_role("button", name="Guardar nombre", exact=True).click()
+    page.get_by_text("Nombre del conjunto actualizado.", exact=True).wait_for()
+
+    renamed = mcp_call(base, token, "atlas_reference_set_get", {**args, "id": saved["id"]})["set"]
+    assert renamed == {**saved, "name": "Material para el cuaderno"}
+    page.reload()
+    summary = page.get_by_text(renamed["name"], exact=True)
+    summary.locator("..").get_by_role("link", name="synthetic.txt", exact=True).wait_for()
+    assert page.url == shared
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_check_a_reference_set_against_its_live_originals(catalogue, headless):
     import hashlib
 

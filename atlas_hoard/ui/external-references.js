@@ -1727,7 +1727,8 @@
       const row = node("li");
       const details = node("details");
       details.open = open;
-      details.append(node("summary", saved.name));
+      const heading = node("summary", saved.name);
+      details.append(heading);
       const files = node("ol");
       const fileStates = [], originalStates = [];
       for (const file of saved.files) {
@@ -1835,7 +1836,37 @@
       const address = new URL(saved.view_url, globalThis.location.href).href;
       const copyLink = copyAddressButton(address, feedback, tr("Copiar enlace al conjunto", "Copy set link"));
       actions.append(check, keep, copyLink, copySet, download, remove);
-      details.append(files, actions, comparison, retention);
+
+      const editor = node("details");
+      const renameForm = node("form", undefined, "project-filter");
+      const renameLabel = node("label", tr("Nuevo nombre", "New name"), "wide");
+      const renameValue = node("input");
+      renameValue.value = saved.name;
+      renameLabel.append(renameValue);
+      const rename = node("button", tr("Guardar nombre", "Save name"), "wide");
+      rename.type = "submit";
+      const renameStatus = node("p", undefined, "reference-feedback");
+      renameStatus.setAttribute("role", "status");
+      renameForm.append(renameLabel, rename);
+      editor.append(node("summary", tr("Cambiar nombre del conjunto", "Rename reference set")), renameForm, renameStatus);
+      renameForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        rename.disabled = true;
+        renameStatus.textContent = tr("Guardando nombre…", "Saving name…");
+        try {
+          const result = await call("reference_set_rename", {project_id:projectId, id:saved.id, name:renameValue.value.trim()});
+          saved.name = renameValue.value = heading.textContent = result.set.name;
+          renameStatus.textContent = "";
+          editor.open = false;
+          heading.focus();
+          feedback.textContent = tr("Nombre del conjunto actualizado.", "Set name updated.");
+        } catch {
+          renameStatus.textContent = tr("No se pudo guardar el nombre.", "Could not save the name.");
+        } finally {
+          rename.disabled = false;
+        }
+      });
+      details.append(files, actions, comparison, retention, editor);
       row.append(details);
       return row;
     }

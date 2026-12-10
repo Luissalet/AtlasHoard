@@ -57,6 +57,8 @@ def catalogue():
          {**PROJECT, "name": field(), "file_ids": field("array", items=field())}, ["project_id", "file_ids"], False),
         ("atlas_reference_set_from_deliveries", "Save project delivery receipts as an ordered set of their exact received file revisions.",
          {**PROJECT, "name": field(), "request_ids": field("array", items=field())}, ["project_id", "request_ids"], False),
+        ("atlas_reference_set_rename", "Change a saved reference set's name while preserving its address and saved revisions.",
+         {**PROJECT, "id": field(), "name": field()}, ["project_id", "id", "name"], False),
         ("atlas_reference_set_remove", "Remove a saved reference set. The files and revisions are retained.",
          {**PROJECT, "id": field()}, ["project_id", "id"], False),
         ("atlas_reference_set_keep", "Keep each available revision in a saved reference set. Returns a per-file outcome.",

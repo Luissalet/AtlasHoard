@@ -128,6 +128,16 @@ class ReferenceSets:
             files.append({**reference, "state": state})
         return {"ok": True, "id": saved["id"], "files": files}
 
+    def reference_set_rename(self, args, caller):
+        with self._lock, self.db:
+            saved, project = self._reference_set_record(args, caller)
+            name = text(args.get("name", ""), "name") or saved["name"]
+            self.db.execute(
+                "UPDATE reference_sets SET name=? WHERE project_id=? AND id=?",
+                (name, project["id"], saved["id"]),
+            )
+            return {"ok": True, "set": {**saved, "name": name}}
+
     def reference_set_remove(self, args, caller):
         with self._lock, self.db:
             project = self._project(args.get("project_id"), app_id(caller))

@@ -50,23 +50,14 @@ class ProjectBundles:
             archive.writestr("atlas-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
         return self._bundle_filename(project["name"])
 
-    def _result_bundle_record(self, result_id, caller):
-        with self._lock:
-            record = self.db.execute("SELECT * FROM results WHERE id=?", (result_id,)).fetchone()
-            if record is None:
-                raise StoreError("unknown result", 404)
-            project = self._project(record["project_id"], caller)
-            output, _ = self._file(record["output_id"], caller, project["id"])
-        return record, project, output
-
     def result_bundle(self, args, caller):
-        record, _, output = self._result_bundle_record(args.get("result_id"), app_id(caller))
+        record, _, output = self._result_record(args.get("result_id"), app_id(caller))
         return {"ok": True, "download_url": PROJECT_BUNDLE_PATH + "?" + urlencode({"result_id": record["id"]}),
                 "filename": self._bundle_filename(output["title"]), "result_uri": f"hoard://atlas/result/{record['id']}"}
 
     def write_result_bundle(self, result_id, caller, stream):
         caller = app_id(caller)
-        record, project, output = self._result_bundle_record(result_id, caller)
+        record, project, output = self._result_record(result_id, caller)
         manifest = {
             "project": {"uri": f"hoard://atlas/project/{project['id']}", "title": project["name"]},
             "result": {"uri": f"hoard://atlas/result/{record['id']}", "recipe": json.loads(record["recipe"])},

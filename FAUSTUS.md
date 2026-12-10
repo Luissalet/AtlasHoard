@@ -21,6 +21,8 @@ transformaciones y no modifica los originales.
 
 ## Vista previa de texto
 
+`atlas_result_keep` conserva la salida de un resultado y sus orígenes en las revisiones registradas. Informa del estado y del enlace a la revisión de cada archivo.
+
 `atlas_result_bundle` devuelve la dirección del ZIP de un resultado. El manifiesto registra la receta, la identidad y la huella exacta de cada archivo. Solo incluye bytes que coincidan con esas huellas y marca las revisiones no disponibles.
 
 `atlas_project_bundle` devuelve la dirección de descarga para los archivos seleccionados en un proyecto. La descarga genera un ZIP de los originales disponibles y un manifiesto con su orden, dirección y huella efectiva. El manifiesto indica también los archivos ausentes o que no se pudieron abrir.

@@ -47,6 +47,8 @@ def catalogue():
          {**PROJECT, "file_ids": field("array", items=field())}, ["project_id", "file_ids"], True),
         ("atlas_result_bundle", "Get the ZIP download URL for a recorded result, its exact output and source revisions, and a recipe manifest.",
          {"result_id": field()}, ["result_id"], True),
+        ("atlas_result_keep", "Keep each recorded output and source revision of a result. Returns a per-file outcome when some revisions are unavailable.",
+         {"result_id": field()}, ["result_id"], False),
         ("atlas_project_attention", "List missing files and affected reusable results, with links to the recorded input and output revisions. Does not read file contents or refresh hashes.",
          PROJECT, ["project_id"], True),
         ("atlas_catalogue_search", "Search registered files by title or path across projects available to the caller. Filter by sphere or availability. Returns 20 exact file addresses per page.",

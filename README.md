@@ -41,6 +41,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Sources and derived files** in the file card opens the registered inputs and outputs, with the operation and version of each result. **Publish dependency** links an output to its source in central memory.
 - **Download original** saves the registered file to your device from the search result or the file card.
 - **Image preview** displays a browser-supported image from its search result or file card. The image loads when the preview opens.
+- **Keep result revisions** saves the available bytes for the output and all recorded sources in one step. It lists any revisions it could not keep and links to their file cards.
 - **Download result as ZIP**, from project items to review or a revision's outputs, includes the recorded revisions of the output and its sources. The manifest includes the recipe and identifies unavailable revisions.
 - **Download selection as ZIP** uses the files selected under **Prepare references**. The archive includes the available originals and a manifest with fingerprints and missing files.
 - **Project handoffs** brings together the project's sent and received items. Filter to unconfirmed sends, resume them from the project and open the exact file revision or receiving app. **Copy handoffs link** opens that project with the chosen filter.

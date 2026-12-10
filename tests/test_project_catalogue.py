@@ -1692,6 +1692,53 @@ def test_download_the_reference_selection_as_a_zip_with_an_exact_manifest(catalo
     page.close()
 
 
+def test_keep_available_result_revisions_in_one_action(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic result versions"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    originals = {"report.txt": b"First report", "source.txt": b"Exact source", "notes.txt": b"Unkept notes"}
+    files = {}
+    for name, content in originals.items():
+        (folder / name).write_bytes(content)
+        files[name] = store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"]
+    result = store.dispatch("atlas_derived_publish", {
+        **args, "source_ids": [files[name]["id"] for name in ("source.txt", "notes.txt")],
+        "source_revisions": {files[name]["id"]: files[name]["revision"] for name in ("source.txt", "notes.txt")},
+        "output_id": files["report.txt"]["id"], "recipe": {"operation": "summary", "version": "1"},
+    })
+    (folder / "notes.txt").write_bytes(b"Revised notes")
+    store.dispatch("atlas_file_resolve", {"file_id": files["notes.txt"]["id"]})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.set_default_timeout(10000)
+    page.goto(base + "/?project=" + project["id"])
+    summary = page.get_by_text("Pendientes del proyecto", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    panel.get_by_role("button", name="Conservar revisiones del resultado", exact=True).click()
+    panel.get_by_text("Revisiones conservadas: 2 de 3.", exact=True).wait_for()
+    notice = panel.get_by_text("Revisión sin bytes disponibles", exact=False)
+    assert notice.get_by_role("link", name="notes.txt").get_attribute("href") == "/?" + urlencode({
+        "file": files["notes.txt"]["id"], "revision": files["notes.txt"]["revision"],
+    })
+
+    for name in ("report.txt", "source.txt"):
+        (folder / name).write_bytes(b"Updated original")
+        store.dispatch("atlas_file_resolve", {"file_id": files[name]["id"]})
+    kept = mcp_call(base, token, "atlas_result_keep", {"result_id": result["id"]})
+    assert {file["title"]: file["state"] for file in kept["files"]} == {
+        "report.txt": "kept", "source.txt": "kept", "notes.txt": "revision_unavailable",
+    }
+    for name in ("report.txt", "source.txt"):
+        file = files[name]
+        revision = urlencode({"revision": file["revision"]})
+        download = page.request.get(f"{base}/api/files/{file['id']}/download?{revision}")
+        assert download.ok and download.body() == originals[name]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_download_a_result_with_its_recorded_output_and_source_revisions(catalogue, headless):
     from zipfile import ZipFile
 

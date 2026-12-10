@@ -783,7 +783,7 @@
           const link = node("a", entry.output.title);
           link.href = entry.output_view_url;
           row.append(link, node("p", entry.operation + " · v" + entry.version, "muted"),
-            resultBundleAction(entry.result_id, call));
+            resultActions(entry.result_id, call));
           list.append(row);
         }
         content.append(node("h3", tr("Derivados de esta revisión", "Outputs of this revision")), list);
@@ -1468,7 +1468,7 @@
                 !review.missing_inputs.length && !review.changed_inputs.length) {
               row.append(node("p", tr("El resultado está marcado para regenerar.", "The result is marked for regeneration.")));
             }
-            row.append(resultBundleAction(review.id, call));
+            row.append(resultActions(review.id, call));
             list.append(row);
           }
           results.append(node("h3", tr("Resultados por revisar", "Results to review")), list);
@@ -1505,15 +1505,50 @@
     }
   }
 
-  function resultBundleAction(resultId, call) {
+  function resultActions(resultId, call) {
+    const group = node("div");
     const actions = node("div", undefined, "reference-actions");
-    const button = node("button", tr("Descargar resultado en ZIP", "Download result as ZIP"), "quiet");
-    button.type = "button";
+    const download = node("button", tr("Descargar resultado en ZIP", "Download result as ZIP"), "quiet");
+    const keep = node("button", tr("Conservar revisiones del resultado", "Keep result revisions"), "quiet");
+    download.type = keep.type = "button";
     const status = node("p", undefined, "reference-feedback");
     status.setAttribute("role", "status");
-    button.addEventListener("click", () => downloadArchive(button, status, call, "result_bundle", {result_id:resultId}));
-    actions.append(button, status);
-    return actions;
+    const downloadStatus = node("p", undefined, "reference-feedback");
+    downloadStatus.setAttribute("role", "status");
+    const missing = node("ul", undefined, "reference-list");
+    missing.hidden = true;
+    download.addEventListener("click", () => downloadArchive(download, downloadStatus, call, "result_bundle", {result_id:resultId}));
+    keep.addEventListener("click", async () => {
+      keep.disabled = true;
+      status.textContent = tr("Conservando revisiones…", "Keeping revisions…");
+      missing.hidden = true;
+      missing.replaceChildren();
+      try {
+        const response = await call("result_keep", {result_id:resultId});
+        const unavailable = response.files.filter(file => file.state !== "kept");
+        const total = response.files.length;
+        const saved = total - unavailable.length;
+        status.textContent = tr(`Revisiones conservadas: ${saved} de ${total}.`, `Revisions kept: ${saved} of ${total}.`);
+        for (const file of unavailable) {
+          const label = file.state === "revision_unavailable"
+            ? tr("Revisión sin bytes disponibles", "Revision bytes unavailable")
+            : tr("No se pudo conservar", "Could not keep");
+          const row = node("li", label + " · ");
+          const link = node("a", file.title);
+          link.href = file.view_url;
+          row.append(link);
+          missing.append(row);
+        }
+        missing.hidden = unavailable.length === 0;
+      } catch {
+        status.textContent = tr("No se pudieron conservar las revisiones.", "Could not keep the revisions.");
+      } finally {
+        keep.disabled = false;
+      }
+    });
+    actions.append(keep, download);
+    group.append(actions, status, missing, downloadStatus);
+    return group;
   }
 
   function attachProjectBundle(projectId, call) {

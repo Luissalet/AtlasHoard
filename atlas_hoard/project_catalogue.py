@@ -89,6 +89,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
             "atlas_project_attention": self.project_attention,
             "atlas_project_bundle": self.project_bundle,
             "atlas_result_bundle": self.result_bundle,
+            "atlas_result_keep": self.result_keep,
             "atlas_project_handoffs": self.project_handoffs,
             "atlas_project_pins": self.project_pins,
             "atlas_project_pin_set": self.project_pin_set,
@@ -454,6 +455,33 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Revis
 
         return {"ok": True, "state": "ready", "columns": rows[0] if rows else [],
                 "rows": rows[1:], "truncated": truncated}
+
+    def _result_record(self, result_id, caller):
+        with self._lock:
+            record = self.db.execute("SELECT * FROM results WHERE id=?", (result_id,)).fetchone()
+            if record is None:
+                raise StoreError("unknown result", 404)
+            project = self._project(record["project_id"], caller)
+            output, _ = self._file(record["output_id"], caller, project["id"])
+        return record, project, output
+
+    def result_keep(self, args, caller):
+        caller = app_id(caller)
+        result, project, output = self._result_record(args.get("result_id"), caller)
+        references = [{"id": output["id"], "revision": result["output_revision"]}, *json.loads(result["sources"])]
+        files = []
+        for reference in references:
+            file_id, revision = reference["id"], reference["revision"]
+            with self._lock:
+                row, _ = self._file(file_id, caller, project["id"])
+                file = self._file_view(row, project)
+            try:
+                selection = self.file_revision_keep({"file_id": file_id, "revision": revision}, caller)
+                state = "kept" if selection["kept"] else "revision_unavailable"
+            except OSError:
+                state = "unavailable"
+            files.append({**self._attention_file(file, revision), "state": state})
+        return {"ok": True, "result_id": result["id"], "files": files}
 
     def file_lineage(self, args, caller):
         caller = app_id(caller)

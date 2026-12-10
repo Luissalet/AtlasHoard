@@ -2337,6 +2337,36 @@ def test_rename_a_saved_set_and_keep_its_direct_link(catalogue, headless):
     page.close()
 
 
+def test_duplicate_a_saved_set_with_its_exact_order(catalogue, headless):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Synthetic collection"})["project"]
+    args = {"project_id": project["id"]}
+    folder = Path(project["shared_path"])
+    files = []
+    for name in ("notes.txt", "inventory.csv"):
+        (folder / name).write_bytes(f"First revision of {name}".encode())
+        files.append(store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"])
+    saved = store.dispatch("atlas_reference_set_save", {
+        **args, "name": "Selección de revisión", "file_ids": [file["id"] for file in reversed(files)],
+    })["set"]
+    (folder / "inventory.csv").write_bytes(b"Changed inventory")
+    store.dispatch("atlas_file_resolve", {"file_id": files[1]["id"]})
+
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.goto(base + saved["view_url"])
+    page.get_by_role("button", name="Duplicar conjunto", exact=True).click()
+    copy_heading = page.get_by_text("Copia de Selección de revisión", exact=True)
+    copy_heading.wait_for()
+    copy, original = mcp_call(base, token, "atlas_reference_sets", args)["sets"]
+    assert original == saved
+    assert copy["id"] != saved["id"]
+    assert copy["files"] == saved["files"]
+    assert page.url == base + copy["view_url"]
+    assert copy_heading.locator("..").get_by_role("link").all_inner_texts() == ["inventory.csv", "notes.txt"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_check_a_reference_set_against_its_live_originals(catalogue, headless):
     import hashlib
 

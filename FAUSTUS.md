@@ -31,7 +31,7 @@ A partir del identificador de un recibo, `atlas_delivery_origin_save` guarda la 
 
 `atlas_result_bundle` devuelve la dirección del ZIP de un resultado. El manifiesto registra la receta, la identidad y la huella exacta de cada archivo. Solo incluye bytes que coincidan con esas huellas y marca las revisiones no disponibles.
 
-`atlas_reference_set_save` guarda una selección ordenada con las huellas y los enlaces directos de la revisión observada de cada archivo. `atlas_reference_sets` recupera esos conjuntos y `atlas_reference_set_get` devuelve uno de ellos con su dirección de apertura. `atlas_reference_set_edit_entries` mueve una revisión exacta a una posición o quita su referencia. El ZIP y el envío de pasajes usan el orden guardado.
+`atlas_reference_set_save` guarda una selección ordenada con las huellas y los enlaces directos de la revisión observada de cada archivo. `atlas_reference_sets` recupera esos conjuntos y `atlas_reference_set_get` devuelve uno de ellos con su dirección de apertura. `atlas_reference_set_edit_entries` mueve una revisión exacta a una posición o quita su referencia. El ZIP y el envío de pasajes usan el orden guardado. `atlas_reference_set_copy` duplica las referencias en el mismo orden y devuelve un enlace propio para la copia.
 
 La vista **Conjuntos guardados** permite buscar por nombre del conjunto o título de archivo con los datos que devuelve `atlas_reference_sets`.
 

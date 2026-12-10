@@ -109,6 +109,12 @@ class ReferenceSets:
             name = text(args.get("name", ""), "name") or output["title"]
             return self._write_reference_set(project["id"], name, files)
 
+    def reference_set_copy(self, args, caller):
+        with self._lock, self.db:
+            saved, project = self._reference_set_record(args, caller)
+            name = text(args.get("name", ""), "name") or f"Copy of {saved['name']}"[:200]
+            return self._write_reference_set(project["id"], name, saved["files"])
+
     def reference_set_check(self, args, caller):
         caller = app_id(caller)
         with self._lock, self.db:

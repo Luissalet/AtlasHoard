@@ -2122,7 +2122,21 @@
       });
       const address = new URL(saved.view_url, globalThis.location.href).href;
       const copyLink = copyAddressButton(address, feedback, tr("Copiar enlace al conjunto", "Copy set link"));
-      actions.append(check, keep, copyLink, copySet, download, remove);
+      const duplicate = node("button", tr("Duplicar conjunto", "Duplicate set"), "quiet");
+      duplicate.type = "button";
+      duplicate.addEventListener("click", async () => {
+        duplicate.disabled = true;
+        feedback.textContent = tr("Duplicando conjunto…", "Duplicating set…");
+        const name = Array.from(tr(`Copia de ${saved.name}`, `Copy of ${saved.name}`)).slice(0, 200).join("");
+        try {
+          const result = await call("reference_set_copy", {project_id:projectId, id:saved.id, name});
+          globalThis.location.assign(result.set.view_url);
+        } catch {
+          duplicate.disabled = false;
+          feedback.textContent = tr("No se pudo duplicar el conjunto.", "Could not duplicate the set.");
+        }
+      });
+      actions.append(check, keep, duplicate, copyLink, copySet, download, remove);
 
       const editor = node("details");
       const renameForm = node("form", undefined, "project-filter");

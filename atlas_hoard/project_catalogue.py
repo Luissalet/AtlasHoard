@@ -37,6 +37,59 @@ def image_preview_type(path):
     return IMAGE_PREVIEWS.get(Path(path).suffix.lower())
 
 
+class LinePreview:
+    """Collect just the selected lines while copy_verified hashes the same bytes."""
+
+    def __init__(self, first, last):
+        self.first, self.last = first, last
+        self.decoder = None
+        self.number = 1
+        self.trailing = False
+        self.unsupported = False
+        self.parts = []
+        self.captured = 0
+
+    def write(self, chunk, final=False):
+        if self.unsupported:
+            return
+        if self.decoder is None:
+            encoding = "utf-16" if chunk.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "utf-8-sig"
+            self.decoder = io.IncrementalNewlineDecoder(codecs.getincrementaldecoder(encoding)(), True)
+        try:
+            decoded = self.decoder.decode(chunk, final)
+        except UnicodeDecodeError:
+            self.unsupported = True
+            return
+        if "\x00" in decoded:
+            self.unsupported = True
+            return
+        if not decoded:
+            return
+        self.trailing = not decoded.endswith("\n")
+        lines = decoded.split("\n")
+        start = max(0, self.first - self.number)
+        stop = min(len(lines), self.last - self.number + 1)
+        if start < stop:
+            selected = "\n".join(lines[start:stop])
+            if self.captured < 8192:
+                self.parts.append(selected[:8192 - self.captured])
+            self.captured += len(selected)
+        self.number += len(lines) - 1
+
+    def result(self):
+        self.write(b"", final=True)
+        if self.unsupported:
+            return {"state": "unsupported"}
+        total = self.number - 1 + int(self.trailing)
+        if self.first > total:
+            return {"state": "out_of_range", "total_lines": total}
+        # A terminal newline ends the last line, it does not start another.
+        length = self.captured - int(not self.trailing and self.last > total)
+        lines = "".join(self.parts)[:length].split("\n")
+        return {"state": "ready", "lines": lines, "first_line": self.first,
+                "last_line": self.first + len(lines) - 1, "total_lines": total, "truncated": length > 8192}
+
+
 class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, ReferenceSets, RevisionCopies, Workspace):
     def __init__(self, data_dir, root):
         super().__init__(data_dir, root)
@@ -78,6 +131,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             "atlas_files_register_batch": self.register_files,
             "atlas_file_relink": self.relink_file,
             "atlas_file_preview": self.file_preview,
+            "atlas_file_lines": self.file_lines,
             "atlas_file_table_preview": self.file_table_preview,
             "atlas_file_download": self.file_download,
             "atlas_file_revision": self.file_revision,
@@ -348,6 +402,36 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
                     result.update(pdf_preview_url=f"/api/files/{row['id']}/pdf?{params}",
                                   pdf_page_url=f"/api/files/{row['id']}/pdf-page?{params}")
             return result
+
+    def file_lines(self, args, caller):
+        first, last = args.get("first_line"), args.get("last_line")
+        if type(first) is not int or type(last) is not int or not 1 <= first <= last:
+            raise StoreError("Choose a positive, inclusive line range")
+        caller = app_id(caller)
+        revision = text(args.get("revision"), "revision", required=True)
+        unavailable = {"ok": True, "state": "revision_unavailable"}
+        with self._lock:
+            file, _ = self._file(args.get("file_id"), caller)
+            entry = self.db.execute(
+                "SELECT size FROM file_revisions WHERE file_id=? AND revision=?", (file["id"], revision),
+            ).fetchone()
+        if entry is None:
+            return unavailable
+        sample = LinePreview(first, last)
+        try:
+            path, _, kept = self.download_source(file["id"], caller, revision)
+            with path.open("rb") as stream:
+                if not copy_verified(stream, sample, revision, entry["size"]):
+                    return unavailable
+        except StoreError as exc:
+            if exc.status != 404:
+                raise
+            return unavailable
+        except FileNotFoundError:
+            return unavailable
+        except OSError:
+            return {"ok": True, "state": "unavailable"}
+        return {"ok": True, "revision": revision, "file_id": file["id"], "kept": kept, **sample.result()}
 
     def file_preview(self, args, caller):
         caller = app_id(caller)

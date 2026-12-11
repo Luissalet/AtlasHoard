@@ -1801,6 +1801,43 @@ def test_preview_a_table_from_the_selected_revision(catalogue, headless):
     page.close()
 
 
+def test_line_limit_excludes_final_newline():
+    from atlas_hoard.project_catalogue import LinePreview
+
+    sample = LinePreview(1, 2)
+    sample.write(b"x" * 8192 + b"\n")
+    result = sample.result()
+    assert result["lines"] == ["x" * 8192] and not result["truncated"]
+
+
+def test_exact_lines_across_chunks_and_revisions(catalogue):
+    from atlas_hoard.store import StoreError
+
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Lines"})["project"]
+    path = Path(project["shared_path"]) / "lines.txt"
+    path.write_bytes(("a" * 32766 + "\r\ná🌿\r\n\nfinal").encode("utf-16"))
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/lines.txt",
+    })["file"]
+    args = {"file_id": file["id"], "revision": file["revision"], "first_line": 2, "last_line": 4}
+    result = mcp_call(base, token, "atlas_file_lines", args)
+    assert result["lines"] == ["á🌿", "", "final"] and result["total_lines"] == 4
+    assert result["revision"] == file["revision"] and not result["truncated"]
+    assert store.dispatch("atlas_file_lines", {**args, "first_line": 1})["truncated"]
+    assert store.dispatch("atlas_file_lines", {**args, "first_line": 5, "last_line": 6})["state"] == "out_of_range"
+    for first in (0, True, 5):
+        with pytest.raises(StoreError):
+            store.dispatch("atlas_file_lines", {**args, "first_line": first})
+    data = path.read_bytes()
+    path.write_bytes(b"x" * len(data))
+    assert mcp_call(base, token, "atlas_file_lines", args)["state"] == "revision_unavailable"
+    path.write_bytes(data)
+    store.dispatch("atlas_file_revision_keep", {"file_id": file["id"], "revision": file["revision"]})
+    path.unlink()
+    assert mcp_call(base, token, "atlas_file_lines", args) == {**result, "kept": True}
+
+
 def test_preview_exact_text_from_the_selected_revision(catalogue, headless):
     store, base, token = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Synthetic draft"})["project"]
@@ -1832,6 +1869,11 @@ def test_preview_exact_text_from_the_selected_revision(catalogue, headless):
     excerpt = summary.locator("..")
     excerpt.get_by_text("Se muestra el comienzo del archivo.", exact=True).wait_for()
     assert excerpt.locator("pre").text_content() == preview["text"]
+    excerpt.get_by_label("Primera línea").fill("550")
+    excerpt.get_by_label("Última línea").fill("560")
+    excerpt.get_by_role("button", name="Ver líneas").click()
+    excerpt.get_by_text("Líneas 550–551 de 551", exact=True).wait_for()
+    assert excerpt.locator("pre").text_content() == "550  Línea de ejemplo\n551  Línea de ejemplo"
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     select = revisions.get_by_role("combobox", name="Revisión", exact=True)
     select.select_option("3")

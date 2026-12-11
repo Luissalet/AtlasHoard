@@ -380,24 +380,61 @@
     content.append(excerpt);
     content.hidden = true;
     const title = revision ? tr("Vista previa de esta revisión", "Preview this revision") : tr("Vista previa de texto", "Text preview");
-    details.append(node("summary", title), status, content);
+    details.append(node("summary", title));
     let loadId = 0;
-    details.addEventListener("toggle", async () => {
-      if (!details.open) return;
+    if (revision) {
+      const form = node("form", undefined, "reference-actions");
+      const lineInput = (label, value) => {
+        const field = node("label", label);
+        const input = node("input");
+        input.type = "number";
+        input.min = "1";
+        input.required = true;
+        input.value = value;
+        field.append(input);
+        form.append(field);
+        return input;
+      };
+      const first = lineInput(tr("Primera línea", "First line"), "1");
+      const last = lineInput(tr("Última línea", "Last line"), "20");
+      form.append(node("button", tr("Ver líneas", "Preview lines"), "quiet"));
+      details.append(form);
+      form.addEventListener("input", () => {
+        last.min = first.value || "1";
+        ++loadId;
+        content.hidden = true;
+        status.textContent = "";
+      });
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        load({first_line:Number(first.value), last_line:Number(last.value)});
+      });
+    }
+    details.append(status, content);
+    details.addEventListener("toggle", () => { if (details.open) load(); });
+    async function load(range) {
       const requestId = ++loadId;
       content.hidden = true;
       status.textContent = tr("Leyendo vista previa…", "Loading preview…");
       try {
-        const response = await call("file_preview", {file_id:fileId, ...(revision ? {revision} : {})});
+        const response = await call(range ? "file_lines" : "file_preview", {file_id:fileId, ...(revision ? {revision} : {}), ...range});
         if (requestId !== loadId) return;
         const messages = {
           missing:tr("El archivo no está en su ruta.", "The file is missing from its path."),
           revision_unavailable:tr("Los bytes de esta revisión ya no están disponibles.", "The bytes for this revision are no longer available."),
           unavailable:tr("No se pudo leer el archivo.", "The file could not be read."),
+          out_of_range:tr("Fuera de rango. Total de líneas: ", "Out of range. Total lines: ") + response.total_lines,
           unsupported:tr("Este archivo no tiene vista previa de texto.", "This file has no text preview."),
         };
         if (response.state !== "ready") {
           status.textContent = messages[response.state];
+          return;
+        }
+        if (range) {
+          excerpt.textContent = response.lines.map((line, i) => (response.first_line + i) + "  " + line).join("\n");
+          content.hidden = false;
+          status.textContent = tr("Líneas ", "Lines ") + response.first_line + "–" + response.last_line +
+            tr(" de ", " of ") + response.total_lines + (response.truncated ? tr(" · Vista parcial", " · Partial preview") : "");
           return;
         }
         excerpt.textContent = response.text;
@@ -408,7 +445,7 @@
       } catch {
         if (requestId === loadId) status.textContent = tr("No se pudo leer el archivo.", "The file could not be read.");
       }
-    });
+    }
     return details;
   }
 

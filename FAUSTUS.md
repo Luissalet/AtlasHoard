@@ -71,7 +71,7 @@ Los resultados del catálogo y la ficha incluyen `pdf_preview_url` para abrir el
 
 Al pasar una huella o un número de revisión a `atlas_file_table_preview`, la muestra contiene el encabezado y hasta doce filas de esa versión. La respuesta incluye su huella y avisa si faltan los bytes o la muestra es parcial.
 
-`atlas_file_preview` acepta una huella o un número de revisión para mostrar el comienzo del texto de esa versión. Si los bytes faltan, devuelve `revision_unavailable`.
+`atlas_file_preview` acepta una huella o un número de revisión para mostrar el comienzo del texto de esa versión. Si los bytes faltan, devuelve `revision_unavailable`. `atlas_file_lines` recibe `file_id`, la huella `revision` y las líneas `first_line` y `last_line` (desde 1, ambas incluidas). Comprueba la huella mientras lee, devuelve hasta 8192 caracteres con el total de líneas y señala una vista parcial con `truncated`.
 
 `atlas_file_revision_compare` admite `before` y `after` por número o huella. Compara los primeros 32 KiB de texto y devuelve las líneas con sus diferencias. Indica si la vista es parcial o qué lado ya no está disponible.
 

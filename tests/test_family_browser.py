@@ -68,6 +68,15 @@ def test_family_navigation_and_memory_states(browser, app, records, width, lang,
 
     context = browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    # A slow response can finish between two Playwright assertion polls.
+    # Record the live status while it is present, even on a busy browser.
+    page.add_init_script("""
+        window.relatedHints = [];
+        new MutationObserver(() => {
+            const hint = document.querySelector('.related-hint')?.textContent;
+            if (hint && hint !== window.relatedHints.at(-1)) window.relatedHints.push(hint);
+        }).observe(document, {childList: true, subtree: true, characterData: true});
+    """)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     def log_console(event):
@@ -111,7 +120,8 @@ def test_family_navigation_and_memory_states(browser, app, records, width, lang,
         related = page.locator("hoard-related")
         expect(related).to_have_count(1)
         related.scroll_into_view_if_needed()
-        expect(page.locator(".related-hint")).to_have_text("Sigue buscando…" if lang == "es" else "Still looking…")
+        page.wait_for_function("text => window.relatedHints.includes(text)",
+                               arg="Sigue buscando…" if lang == "es" else "Still looking…", timeout=5000)
         link = related.get_by_role("link", name="Synthetic related note", exact=False)
         expect(link).to_be_visible(timeout=7000)
         expect(page.locator(".related-shortcut")).to_have_text("Relacionado (1)" if lang == "es" else "Related (1)")

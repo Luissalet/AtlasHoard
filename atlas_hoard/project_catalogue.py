@@ -18,6 +18,7 @@ from .file_handoffs import FileHandoffs
 from .file_impact import FileImpact
 from .hoard_link import fam_know, fam_open, family
 from .outgoing_deliveries import OutgoingDeliveries
+from .playbooks import Playbooks
 from .project_bundles import ProjectBundles
 from .reference_sets import ReferenceSets
 from .revision_copies import RevisionCopies, copy_verified
@@ -93,7 +94,7 @@ class LinePreview:
                 "last_line": self.first + len(lines) - 1, "total_lines": total, "truncated": length > 8192}
 
 
-class _Catalogue(FileHandoffs, OutgoingDeliveries, ProjectBundles, ReferenceSets, RevisionCopies, Workspace):
+class _Catalogue(FileHandoffs, OutgoingDeliveries, Playbooks, ProjectBundles, ReferenceSets, RevisionCopies, Workspace):
     def __init__(self, data_dir, root):
         super().__init__(data_dir, root)
         self._download_key = secrets.token_bytes(32)
@@ -102,6 +103,7 @@ class _Catalogue(FileHandoffs, OutgoingDeliveries, ProjectBundles, ReferenceSets
             self._init_outgoing_deliveries()
             self._init_revision_copies()
             self._init_reference_sets()
+            self._init_playbooks()
             self.db.execute("""CREATE TABLE IF NOT EXISTS family_references (
                 project_id TEXT NOT NULL REFERENCES projects(id),
                 uri TEXT NOT NULL, locator TEXT NOT NULL, title TEXT NOT NULL,
@@ -142,6 +144,15 @@ class _Catalogue(FileHandoffs, OutgoingDeliveries, ProjectBundles, ReferenceSets
             "atlas_file_download": self.file_download,
             "atlas_file_revision": self.file_revision,
             "atlas_file_impact": self.file_impact,
+            "atlas_playbooks": self.playbooks,
+            "atlas_playbook_save": self.playbook_save,
+            "atlas_playbook_from_project": self.playbook_from_project,
+            "atlas_playbook_remove": self.playbook_remove,
+            "atlas_playbook_start": self.playbook_start,
+            "atlas_runs": self.runs,
+            "atlas_run": self.run_get,
+            "atlas_run_step_done": self.run_step_done,
+            "atlas_run_remove": self.run_remove,
             "atlas_file_revision_keep": self.file_revision_keep,
             "atlas_file_revision_compare": self.file_revision_compare,
             "atlas_file_revision_copy": self.file_revision_copy,

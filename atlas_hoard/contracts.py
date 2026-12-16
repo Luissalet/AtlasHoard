@@ -25,6 +25,18 @@ DESIGN_TABLE = field("object", properties={
     "design": FAMILY_REF,
     "columns": field("array", items=FAMILY_COLUMN),
 }, required=["table", "design", "columns"])
+CHECKS = field("object", description="What makes a file acceptable: extension (.csv), min_bytes, columns (CSV/TSV header names), min_rows, contains (phrases).",
+               properties={"extension": field(), "min_bytes": field("integer"), "columns": field("array", items=field()),
+                           "min_rows": field("integer"), "contains": field("array", items=field())})
+PLAYBOOK = {
+    "name": field(maxLength=200), "goal": field(maxLength=2000),
+    "inputs": field("array", description="The files the job starts from.", items=field("object", properties={
+        "key": field(), "label": field(), "checks": CHECKS}, required=["label"])),
+    "steps": field("array", description="Ordered steps. uses lists input keys or earlier step keys; output is the expected filename.",
+                   items=field("object", properties={
+                       "key": field(), "title": field(), "instructions": field(), "app": field(), "output": field(),
+                       "uses": field("array", items=field()), "checks": CHECKS}, required=["title"])),
+}
 RECIPE = {"recipe": field("object", description="Operation/version, model revision and options. Different recipes never share results."),
           "source_ids": field("array", items=field(), minItems=1, maxItems=20)}
 
@@ -174,6 +186,20 @@ def catalogue():
          {"file_id": field(), "revision": field(), **RECEIPT}, ["file_id", "revision"], False),
         ("atlas_file_revision_compare", "Compare the first 32 KiB of text from two exact revisions of one file. Returns a unified diff and reports partial or unavailable input.",
          {"file_id": field(), "before": field(), "after": field()}, ["file_id", "before", "after"], False),
+        ("atlas_playbooks", "List the saved job recipes: named inputs, ordered steps and the checks each output must pass.", {}, [], True),
+        ("atlas_playbook_save", "Save a job done well as a recipe to repeat with other files, or replace one by id. Give inputs and ordered steps with instructions, what each step uses and the checks its output must pass.",
+         {"id": field(), **PROJECT, **PLAYBOOK}, ["name", "inputs", "steps"], False),
+        ("atlas_playbook_from_project", "Write the recipe of a finished job from the results recorded in its project: inputs, order, operations, output names, formats and table columns. preview returns the draft without saving it.",
+         {**PROJECT, "name": field(maxLength=200), "result_ids": field("array", items=field()), "preview": field("boolean")}, ["project_id"], False),
+        ("atlas_playbook_remove", "Remove a saved recipe. Its runs and files stay.", {"id": field()}, ["id"], False),
+        ("atlas_playbook_start", "Start a recipe with other files. inputs maps each input key to a registered file of the project. Creates a job folder with one numbered subfolder per step and an ENCARGO.md guide. input_rejected tells which file lacks what; force starts anyway.",
+         {"id": field(), **PROJECT, "name": field(maxLength=200), "inputs": field("object", additionalProperties=field()), "force": field("boolean")}, ["id", "inputs"], False),
+        ("atlas_runs", "List the jobs started from recipes in a project, with steps done and the next one.", PROJECT, ["project_id"], True),
+        ("atlas_run", "Where a job stands and how to resume it: each step's state (waiting, ready, done, changed, failed, stale, missing), exact inputs with paths, instructions, folder for its output and the next step. stale means an input changed after the step was done.",
+         {"id": field()}, ["id"], True),
+        ("atlas_run_step_done", "Hand in the output of a step (default: the next one). Takes a registered file, a project-relative path or the only file in the step's folder. Checks it, records what it was made from and returns the updated job. Failed checks are listed in the step's problems; hand it in again after fixing it.",
+         {"id": field(), "step": field(), "file_id": field(), "relative_path": field()}, ["id"], False),
+        ("atlas_run_remove", "Forget a job started from a recipe. Its folder and files stay.", {"id": field()}, ["id"], False),
         ("atlas_file_impact", "What was made from a registered file and what its last change left out of date: reusable results, working copies, the datasets and notebooks it was sent to, and the figures, stories and models made from them, with the apps and project files each figure went to. Refreshes the file's revision. state is current, unaffected (the file changed but this would come out the same), outdated, unchecked (the new revision has not been sent to the receiving app) or missing. Work in other projects stays out.",
          {"file_id": field()}, ["file_id"], True),
         ("atlas_file_revision", "Resolve an observed revision of a file and find the registered outputs that used it. Refreshes the current revision, reports whether the selected bytes are still available, and provides an Atlas address and an optional image or PDF preview for a known revision.",

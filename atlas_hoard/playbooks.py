@@ -138,7 +138,7 @@ class Playbooks:
 
     @staticmethod
     def _playbook_view(row, runs=0):
-        return {"id": row["id"], "uri": f"hoard://atlas/playbook/{row['id']}", "name": row["name"],
+        return {"id": row["id"], "name": row["name"],
                 "project_id": row["project_id"], "updated": row["updated"], "runs": runs, **json.loads(row["spec"])}
 
     def playbooks(self, args, caller):
@@ -182,6 +182,13 @@ class Playbooks:
             if not rows:
                 raise StoreError("this project has no recorded results to learn from", 409)
             keys, inputs, steps = {}, [], []
+
+            def name_key(value, fallback):
+                base, number = slug(value, fallback), 2
+                while (candidate := base if number == 2 else f"{base}-{number - 1}") in keys.values():
+                    number += 1
+                return candidate
+
             made = {row["output_id"] for row in rows}
 
             def describe(file_id):
@@ -197,15 +204,17 @@ class Playbooks:
                 for source in json.loads(row["sources"]):
                     if source["id"] not in keys:
                         view, checks = describe(source["id"])
-                        keys[source["id"]] = slug(Path(view["path"]).stem, "entrada") + f"-{len(inputs) + 1}"
+                        keys[source["id"]] = name_key(Path(view["path"]).stem, "entrada")
                         checks.pop("min_rows", None)
                         inputs.append({"key": keys[source["id"]], "label": view["title"], "checks": checks})
                     uses.append(keys[source["id"]])
                 view, checks = describe(row["output_id"])
-                step = slug(recipe["operation"], "paso") + f"-{len(steps) + 1}"
-                options = {name: value for name, value in recipe.items() if name not in ("operation", "playbook", "step")}
+                step = name_key(recipe["operation"], "paso")
+                options = {name: value for name, value in recipe.items() if name not in ("operation", "playbook", "step", "version")}
                 steps.append({"key": step, "title": recipe["operation"], "uses": uses, "output": Path(view["path"]).name,
-                              "checks": checks, "instructions": json.dumps(options, ensure_ascii=False, indent=1) if options else ""})
+                              "checks": checks, "instructions": "\n".join(
+                                  f"{name}: {value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}"
+                                  for name, value in options.items())[:8000]})
                 keys[row["output_id"]] = step
             spec = {"name": args.get("name") or project["name"], "project_id": project["id"], "goal": project["goal"],
                     "inputs": inputs, "steps": steps}
@@ -246,6 +255,13 @@ class Playbooks:
             raise StoreError("run not found", 404)
         self._project(row["project_id"], caller)
         return row
+
+    def locate(self, kind, item_id, caller="ui", **options):
+        if kind != "run":
+            return super().locate(kind, item_id, caller, **options)
+        with self._lock:
+            row = self._run(item_id, app_id(caller))
+            return {"project_id": row["project_id"], "run_id": row["id"]}
 
     def _run_file(self, file_id, project, caller):
         row, _ = self._file(file_id, caller, project["id"])

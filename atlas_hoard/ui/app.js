@@ -238,7 +238,7 @@ async function openAddress() {
   const search = globalThis.location?.search;
   if (!search || addressRead) return false;
   const query = new URLSearchParams(search);
-  const kind = ["anchor", "file", "result", "project"].find(key => query.has(key));
+  const kind = ["anchor", "file", "result", "run", "project"].find(key => query.has(key));
   if (!kind) return false;
   addressRead = true;
   const generation = loadGeneration;

@@ -1807,6 +1807,249 @@
     if (arrival) panel.open = true;
   }
 
+  const STEP_STATES = {
+    waiting:["Espera a un paso anterior", "Waiting for an earlier step"], ready:["Listo para hacer", "Ready to do"],
+    done:["Hecho", "Done"], changed:["Hecho; la salida se ha editado después", "Done; its output was edited later"],
+    failed:["La salida no pasa la comprobación", "Its output does not pass the checks"],
+    stale:["Hay que rehacerlo: cambió lo que usa", "Do it again: what it uses has changed"],
+    missing:["Falta su salida", "Its output is missing"],
+  };
+  const CHECK_LABELS = {
+    extension:["formato", "format"], min_bytes:["tamaño mínimo", "minimum size"], columns:["columnas", "columns"],
+    min_rows:["filas mínimas", "minimum rows"], contains:["texto", "text"],
+  };
+
+  function checkProblems(problems) {
+    return problems.map(problem => {
+      const [es, en] = CHECK_LABELS[problem.check] || [problem.check, problem.check];
+      const expected = [].concat(problem.expected ?? []).join(", ");
+      const found = problem.found === null || problem.found === undefined ? "" : [].concat(problem.found).join(", ");
+      return `${tr(es, en)}: ${tr("se esperaba", "expected")} ${expected}` + (found === "" ? "" : `, ${tr("hay", "found")} ${found}`);
+    }).join(" · ");
+  }
+
+  function runCard(entry, call, changed) {
+    const card = node("details");
+    const heading = run => `${run.name} · ${run.done}/${run.total}`;
+    const summary = node("summary", heading(entry));
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const steps = node("ol", undefined, "reference-list");
+    card.append(summary, status, steps);
+
+    function show(report) {
+      const run = report.run;
+      summary.textContent = heading(run);
+      status.textContent = report.state === "finished" ? tr("Encargo terminado.", "Job finished.") : "";
+      steps.replaceChildren(...run.steps.map(step => {
+        const row = node("li");
+        const [es, en] = STEP_STATES[step.state];
+        const state = node("p", tr(es, en), ["failed", "stale", "missing"].includes(step.state) ? "state" : "muted");
+        state.dataset.state = step.state;
+        row.append(node("strong", `${step.number}. ${step.title}`), state);
+        if (step.instructions) row.append(node("p", step.instructions));
+        for (const used of step.uses) if (used.path) row.append(node("p", used.path, "path"));
+        if (step.problems.length) row.append(node("p", checkProblems(step.problems), "state"));
+        if (step.result) {
+          const link = node("a", step.result.title);
+          link.href = "/?file=" + encodeURIComponent(step.result.file_id);
+          row.append(link);
+        }
+        if (step.key === run.next) {
+          const actions = node("div", undefined, "reference-actions");
+          const copy = copyAddressButton(step.folder, status, tr("Copiar carpeta de salida", "Copy output folder"));
+          const hand = node("button", tr("Comprobar la salida", "Check the output"));
+          hand.type = "button";
+          hand.addEventListener("click", async () => {
+            hand.disabled = true;
+            status.textContent = tr("Comprobando…", "Checking…");
+            try {
+              show(await call("run_step_done", {id:run.id, step:step.key}));
+            } catch (failure) {
+              status.textContent = failure.message;
+              hand.disabled = false;
+            }
+          });
+          actions.append(copy, hand);
+          row.append(node("p", step.folder, "path"), actions);
+        }
+        return row;
+      }));
+      const remove = node("button", tr("Quitar de la lista", "Remove from the list"), "quiet");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try { await call("run_remove", {id:run.id}); await changed(); }
+        catch (failure) { status.textContent = failure.message; remove.disabled = false; }
+      });
+      card.querySelector(".run-remove")?.remove();
+      const foot = node("div", undefined, "reference-actions run-remove");
+      foot.append(remove);
+      card.append(foot);
+    }
+    card.addEventListener("toggle", async () => {
+      if (!card.open) return;
+      status.textContent = tr("Leyendo el encargo…", "Reading the job…");
+      try { show(await call("run", {id:entry.id})); }
+      catch (failure) { status.textContent = failure.message; }
+    });
+    return card;
+  }
+
+  function playbookCard(playbook, project, files, call, changed) {
+    const card = node("details");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const form = node("form", undefined, "project-filter");
+    const name = node("input");
+    name.value = playbook.name;
+    const nameLabel = node("label", tr("Nombre del encargo", "Job name"), "wide");
+    nameLabel.append(name);
+    form.append(nameLabel);
+    const choices = playbook.inputs.map(input => {
+      const label = node("label", input.label, "wide");
+      const select = node("select");
+      const extension = input.checks?.extension;
+      const none = node("option", tr("Elige un archivo…", "Choose a file…"));
+      none.value = "";
+      select.append(none);
+      for (const file of files) {
+        if (extension && !(file.relative_path || file.path || "").toLowerCase().endsWith(extension)) continue;
+        const option = node("option", file.title);
+        option.value = file.id;
+        select.append(option);
+      }
+      select.required = true;
+      label.append(select);
+      form.append(label);
+      return [input.key, select];
+    });
+    const start = node("button", tr("Empezar con estos archivos", "Start with these files"), "wide");
+    start.type = "submit";
+    form.append(start);
+    const list = node("ol");
+    for (const step of playbook.steps) list.append(node("li", step.title));
+    const remove = node("button", tr("Borrar receta", "Delete recipe"), "quiet");
+    remove.type = "button";
+    remove.addEventListener("click", async () => {
+      remove.disabled = true;
+      try { await call("playbook_remove", {id:playbook.id}); await changed(); }
+      catch (failure) { status.textContent = failure.message; remove.disabled = false; }
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      start.disabled = true;
+      status.textContent = tr("Preparando la carpeta del encargo…", "Preparing the job folder…");
+      try {
+        const result = await call("playbook_start", {id:playbook.id, project_id:project.id, name:name.value.trim(),
+          inputs:Object.fromEntries(choices.map(([key, select]) => [key, select.value]))});
+        if (result.state === "input_rejected") {
+          status.textContent = `${result.label}: ${checkProblems(result.problems)}`;
+        } else {
+          await changed(result.run.id);
+        }
+      } catch (failure) {
+        status.textContent = failure.message;
+      } finally {
+        start.disabled = false;
+      }
+    });
+    card.append(node("summary", `${playbook.name} · ${playbook.steps.length} ${tr("pasos", "steps")}`));
+    if (playbook.goal) card.append(node("p", playbook.goal, "muted"));
+    card.append(list, form, status, remove);
+    return card;
+  }
+
+  function playbookForm(project, call, changed) {
+    const card = node("details");
+    const form = node("form", undefined, "project-filter");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const field = (label, rows) => {
+      const wrap = node("label", label, "wide"), input = node(rows ? "textarea" : "input");
+      if (rows) input.rows = rows;
+      input.required = true;
+      wrap.append(input);
+      form.append(wrap);
+      return input;
+    };
+    const name = field(tr("Nombre de la receta", "Recipe name"));
+    const inputs = field(tr("Entradas, una por línea", "Inputs, one per line"), 3);
+    const steps = field(tr("Pasos, uno por línea. Tras dos puntos, cómo se hace", "Steps, one per line. After a colon, how to do it"), 5);
+    const save = node("button", tr("Guardar receta", "Save recipe"), "wide");
+    save.type = "submit";
+    form.append(save);
+    const lines = input => input.value.split("\n").map(line => line.trim()).filter(Boolean);
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      save.disabled = true;
+      try {
+        await call("playbook_save", {project_id:project.id, name:name.value, inputs:lines(inputs).map(label => ({label})),
+          steps:lines(steps).map(line => {
+            const [title, ...rest] = line.split(":");
+            return {title:title.trim(), instructions:rest.join(":").trim()};
+          })});
+        await changed();
+      } catch (failure) {
+        status.textContent = failure.message;
+        save.disabled = false;
+      }
+    });
+    card.append(node("summary", tr("Escribir una receta", "Write a recipe")), form, status);
+    return card;
+  }
+
+  function attachPlaybooks(project, files, call) {
+    const heading = document.getElementById?.("project-title");
+    if (!heading) return;
+    const panel = node("details", undefined, "external-references");
+    panel.lang = tr("es", "en");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const content = node("div");
+    const learn = node("button", tr("Crear receta con los resultados de este proyecto", "Create a recipe from this project's results"), "quiet");
+    learn.type = "button";
+    panel.append(node("summary", tr("Encargos y recetas", "Jobs and recipes")), status, content, learn);
+    const arrival = new URLSearchParams(globalThis.location?.search || "").get("run");
+
+    async function load(openRun) {
+      status.textContent = tr("Leyendo encargos…", "Reading jobs…");
+      try {
+        const [{runs}, {playbooks}] = await Promise.all([call("runs", {project_id:project.id}), call("playbooks", {})]);
+        content.replaceChildren();
+        if (runs.length) {
+          content.append(node("h3", tr("Encargos en marcha y terminados", "Jobs")));
+          for (const run of runs) {
+            const card = runCard(run, call, load);
+            content.append(card);
+            if (run.id === openRun) card.open = true;
+          }
+        }
+        if (playbooks.length) content.append(node("h3", tr("Recetas", "Recipes")));
+        for (const playbook of playbooks) content.append(playbookCard(playbook, project, files.filter(file => file.exists), call, load));
+        content.append(playbookForm(project, call, load));
+        status.textContent = runs.length || playbooks.length ? "" :
+          tr("Guarda un encargo bien hecho como receta para repetirlo con otros datos.", "Save a job done well as a recipe to repeat it with other data.");
+      } catch (failure) {
+        status.textContent = failure.message;
+      }
+    }
+    learn.addEventListener("click", async () => {
+      learn.disabled = true;
+      try {
+        await call("playbook_from_project", {project_id:project.id});
+        await load();
+      } catch {
+        status.textContent = tr("Este proyecto todavía no tiene resultados registrados.", "This project has no recorded results yet.");
+      } finally {
+        learn.disabled = false;
+      }
+    });
+    panel.addEventListener("toggle", () => { if (panel.open) load(arrival); });
+    heading.append(panel);
+    if (arrival) panel.open = true;
+  }
+
   function attachProjectAttention(projectId, call) {
     const heading = document.getElementById?.("project-title");
     if (!heading) return;
@@ -2560,6 +2803,7 @@
       [tr("Fuentes externas", "External sources"), panel, "button"],
       [tr("Tarjeta de estudio", "Study card"), cards, "input"],
     ], savedSetsShortcut);
+    attachPlaybooks(project, view.files, call);
     attachProjectAttention(project.id, call);
     attachProjectHandoffs(project.id, call);
     return panel;

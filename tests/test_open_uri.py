@@ -28,6 +28,7 @@ CASES = [
     ("hoard://atlas/file/f%209", "chars:0-10", "/?file=f%209"),
     ("hoard://atlas/anchor/a_3", None, "/?anchor=a_3"),
     ("hoard://atlas/result/r_1", None, "/?result=r_1"),
+    ("hoard://atlas/run/n_1", None, "/?run=n_1"),
 ]
 NOT_LINKED = ["hoard://atlas/unknown/u_1"]
 
@@ -65,7 +66,7 @@ def _hub_resolve(tmp_path, cases):
 def test_open_patterns_are_valid_for_the_hub(tmp_path):
     declared = _manifest()["x-family"]["open"]
     answer = _hub_resolve(tmp_path, [])
-    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 4
+    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 5
 
 
 def test_each_uri_opens_the_exact_page(tmp_path):

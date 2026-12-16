@@ -13,6 +13,11 @@ from .store import app_id
 TO_REVIEW = ("outdated", "unchecked", "missing")
 
 
+def needs_review(item):
+    """A replaced figure is settled unless a document it was sent to still carries it."""
+    return item["state"] in TO_REVIEW and (not item.get("replaced_by") or bool(item.get("sent_before")))
+
+
 class FileImpact:
     def _delivered_files(self, project_id):
         """Files of this project that another app produced, by the family address they came from."""
@@ -107,6 +112,11 @@ class FileImpact:
                     if target is None or target["id"] == project_id:
                         item["sent"].append({"app": sent.get("app"), "uri": sent["ref"]["uri"]})
                 items.append(item)
+        by_uri = {item["uri"]: item for item in items}
+        for item in items:
+            newer = by_uri.get(item["replaced_by"]) if item["replaced_by"] else None
+            if newer is not None and not newer["sent"]:
+                item["sent_before"] = bool(item["sent"])
         return items
 
     def file_impact(self, args, caller):
@@ -126,7 +136,7 @@ class FileImpact:
         items = [*items, *handed.values(), *made]
         for item in items:
             item["source_seq"] = history.get(item["source_revision"])
-            item["review"] = item["state"] in TO_REVIEW and not item.get("replaced_by")
+            item["review"] = needs_review(item)
         items.sort(key=lambda item: not item["review"])
         return {"ok": True, "file": self._attention_file(file), "project_id": project["id"],
                 "current": {"revision": current, "seq": history.get(current)}, "items": items,
@@ -150,7 +160,7 @@ class FileImpact:
         made = self._made_from_tables(datasets, project["id"], delivered, handed)
         review = []
         for item in [*handed.values(), *made]:
-            if item["state"] in TO_REVIEW and not item.get("replaced_by"):
+            if needs_review(item):
                 review.append({**item, "file": self._attention_file(owners[fam_open.parse(item.get("dataset") or item["uri"])["uri"]])})
         return {**report, "derivatives_to_review": review, "tables": answer}
 

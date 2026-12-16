@@ -1323,6 +1323,10 @@
     if (item.replaced_by) {
       const next = node("a", tr("Abrir la figura que la sustituye", "Open its replacement"));
       next.href = item.replaced_by;
+      if (item.sent_before) {
+        row.append(node("p", tr("Hay una figura nueva, pero lo enviado sigue llevando esta.",
+          "There is a newer figure, but what was sent still carries this one."), "state"));
+      }
       row.append(next);
     }
     const where = [...(item.files || []).map(file => ({label:file.title, href:file.view_url})),

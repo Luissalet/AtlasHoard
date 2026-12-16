@@ -1568,6 +1568,12 @@ def test_a_changed_table_names_the_concrete_results_it_outdates(catalogue, headl
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()
 
+    newer = {"replaced_by": "hoard://nightingale/figure/north-2"}
+    tables = [{"name": "synthetic", "version": 1, "ref": {"uri": "hoard://nightingale/dataset/31"}, "items": [
+        figure("north", "outdated", **newer), {**figure("north-2", "current"), "sent": []}]}]
+    items = {item["title"]: item for item in store._made_from_tables(tables, project["id"], {}, {})}
+    assert items["north"]["sent_before"] and "sent_before" not in items["north-2"]
+
 
 def test_send_a_set_as_one_ordered_study_handoff(catalogue, headless, monkeypatch):
     from atlas_hoard.hoard_link import fam_open

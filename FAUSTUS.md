@@ -101,6 +101,12 @@ La lista **Abiertos recientemente** conserva las direcciones de proyectos y fich
 
 ## Pendientes del proyecto
 
+`atlas_file_impact` devuelve lo hecho a partir de un archivo en Atlas y en las aplicaciones a las que se envió. Estados: `current`, `unaffected` (el archivo cambió y el resultado saldría igual), `outdated`, `unchecked` (la revisión nueva no se ha enviado todavía a la aplicación) y `missing`. `atlas_file_dataset_send_revision` sin `row_key` ni `columns` repite el último esquema enviado.
+
+`atlas_file_download` entrega un enlace que la aplicación solicitante abre con un GET, sin credenciales aparte. Una aplicación que recibe la referencia exacta de un archivo (dirección y huella) puede leer esa revisión aunque no figure entre los miembros del proyecto.
+
+Recetas de encargo: `atlas_playbooks`, `atlas_playbook_from_project`, `atlas_playbook_save`, `atlas_playbook_remove` y `atlas_playbook_start`. Encargos en curso: `atlas_runs`, `atlas_run`, `atlas_run_step_done` y `atlas_run_remove`. `atlas_run` dice el paso siguiente, con las rutas de sus entradas y la carpeta de su salida. La dirección `hoard://atlas/run/{id}` abre el encargo.
+
 `atlas_project_attention` devuelve archivos ausentes y resultados reutilizables afectados por archivos ausentes o por diferencias entre las revisiones guardadas y las registradas. Los resultados incluyen la URI, la huella registrada en el resultado y la dirección directa de cada revisión de origen y de salida. Para volver a calcular los hashes de un resultado se usa `atlas_derived_lookup`.
 
 ## Anclas multimodales

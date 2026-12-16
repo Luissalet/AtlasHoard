@@ -15,6 +15,7 @@ import secrets
 from urllib.parse import urlencode
 
 from .file_handoffs import FileHandoffs
+from .file_impact import FileImpact
 from .hoard_link import fam_know, fam_open, family
 from .outgoing_deliveries import OutgoingDeliveries
 from .project_bundles import ProjectBundles
@@ -92,7 +93,7 @@ class LinePreview:
                 "last_line": self.first + len(lines) - 1, "total_lines": total, "truncated": length > 8192}
 
 
-class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, ReferenceSets, RevisionCopies, Workspace):
+class _Catalogue(FileHandoffs, OutgoingDeliveries, ProjectBundles, ReferenceSets, RevisionCopies, Workspace):
     def __init__(self, data_dir, root):
         super().__init__(data_dir, root)
         self._download_key = secrets.token_bytes(32)
@@ -116,8 +117,10 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             self.db.execute("""CREATE TABLE IF NOT EXISTS project_pins (
                 project_id TEXT PRIMARY KEY REFERENCES projects(id))""")
             self.db.execute("""CREATE TABLE IF NOT EXISTS file_datasets (
-                file_id TEXT NOT NULL REFERENCES files(id), uri TEXT NOT NULL, title TEXT NOT NULL,
+                file_id TEXT NOT NULL REFERENCES files(id), uri TEXT NOT NULL, title TEXT NOT NULL, revision TEXT,
                 PRIMARY KEY (file_id, uri))""")
+            if "revision" not in {row["name"] for row in self.db.execute("PRAGMA table_info(file_datasets)")}:
+                self.db.execute("ALTER TABLE file_datasets ADD COLUMN revision TEXT")
 
     def dispatch(self, tool, args=None, caller="hub"):
         handlers = {
@@ -138,6 +141,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             "atlas_file_table_preview": self.file_table_preview,
             "atlas_file_download": self.file_download,
             "atlas_file_revision": self.file_revision,
+            "atlas_file_impact": self.file_impact,
             "atlas_file_revision_keep": self.file_revision_keep,
             "atlas_file_revision_compare": self.file_revision_compare,
             "atlas_file_revision_copy": self.file_revision_copy,
@@ -1154,6 +1158,8 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
             project_id = project["id"]
         if not source["exists"]:
             return {"ok": True, "state": "missing", "source_ref": source["uri"], "datasets": []}
+        with self._lock, self.db:
+            source = self._file_view(self._refresh(file, project), project)
 
         name = f"atlas_{source['id']}_{Path(source['path']).stem}"[:200]
         response = family.call("nightingale", "data_ingest", {
@@ -1172,9 +1178,9 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
                 for dataset in datasets:
                     self._save_family_reference(project_id, dataset["uri"], "", dataset["title"])
                     self.db.execute(
-                        """INSERT INTO file_datasets VALUES (?, ?, ?)
-                           ON CONFLICT(file_id, uri) DO UPDATE SET title=excluded.title""",
-                        (file["id"], dataset["uri"], dataset["title"]),
+                        """INSERT INTO file_datasets (file_id, uri, title, revision) VALUES (?, ?, ?, ?)
+                           ON CONFLICT(file_id, uri) DO UPDATE SET title=excluded.title, revision=excluded.revision""",
+                        (file["id"], dataset["uri"], dataset["title"], source["revision"]),
                     )
         return {"ok": True, "state": "created" if datasets else "unavailable",
                 "source_ref": source["uri"], "datasets": datasets}
@@ -1227,3 +1233,7 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
         )
         return {"ok": True, "state": "registered" if accepted else "unavailable",
                 "source_ref": source["uri"], "result": result}
+
+
+class CatalogueWorkspace(FileImpact, _Catalogue):
+    """The whole catalogue, with what each change leaves out of date."""

@@ -1509,6 +1509,66 @@ def test_send_a_kept_table_revision_and_reopen_its_confirmed_dataset(catalogue, 
     page.close()
 
 
+def test_a_changed_table_names_the_concrete_results_it_outdates(catalogue, headless, monkeypatch):
+    store, base, token = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    other = store.dispatch("atlas_project_create", {"name": "Other inventory"})["project"]
+    files = {}
+    for owner in (project, other):
+        path = Path(owner["shared_path"]) / "synthetic.csv"
+        path.write_bytes(b"id,region,units\n1,north,5\n2,south,20\n")
+        files[owner["id"]] = store.dispatch("atlas_file_register", {
+            "project_id": owner["id"], "relative_path": "shared/synthetic.csv"})["file"]
+    file, revisions = files[project["id"]], []
+    figure = lambda name, state, **more: {
+        "kind": "figure", "title": name, "ref": {"uri": f"hoard://nightingale/figure/{name}", "revision": name},
+        "version": 0, "state": state, "table": {"uri": file["uri"], "revision": file["revision"]},
+        "sent": [{"app": "cicero", "project": f"hoard://atlas/project/{owner['id']}",
+                  "ref": {"uri": f"hoard://cicero/deck/{owner['name'][:5].lower()}", "revision": "1"}}
+                 for owner in (project, other)], **more}
+
+    def answer(app, tool, args, **opts):
+        if tool == "dataset_from_revision":
+            revisions.append(args["payload"]["table"]["file"]["revision"])
+            number = {file["uri"]: 31}.get(args["origin"]["uri"], 32)
+            return {"ok": True, "result": {"status": "done", "request_id": args["request_id"], "outputs": [], "details": {},
+                                           "result": {"uri": f"hoard://nightingale/dataset/{number}", "revision": str(len(revisions))}}}
+        assert (tool, args) == ("data_derivatives", {"sources": ["hoard://nightingale/dataset/31"]})
+        updated = len(set(revisions)) > 1
+        return {"ok": True, "result": {"datasets": [{
+            "name": "synthetic", "version": int(updated), "ref": {"uri": "hoard://nightingale/dataset/31", "revision": "2"},
+            "items": [figure("north", "outdated" if updated else "current", added=1, removed=1),
+                      figure("south", "unaffected" if updated else "current")]}]}}
+
+    monkeypatch.setattr(family, "call", answer)
+    schema = {"row_key": "id", "columns": [{"name": "id", "type": "integer"}, {"name": "region", "type": "text"},
+                                           {"name": "units", "type": "integer"}]}
+    for sent in files.values():
+        store.dispatch("atlas_file_dataset_send_revision", {"file_id": sent["id"], **schema})
+    revisions.clear()
+    revisions.append(file["revision"])
+    Path(file["path"]).write_bytes(b"id,region,units\n1,north,6\n2,south,20\n")
+
+    states = lambda: {item["title"]: item["state"] for item in
+                      mcp_call(base, token, "atlas_file_impact", {"file_id": file["id"]})["items"]}
+    assert states() == {"synthetic": "outdated", "north": "unchecked", "south": "unchecked"}
+    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page.goto(base + "/?file=" + file["id"])
+    summary = page.get_by_text("Qué depende de este archivo", exact=True)
+    summary.click()
+    panel = summary.locator("..")
+    panel.get_by_role("button", name="Enviar la revisión actual a Nightingale").click()
+    panel.get_by_text("1 por revisar de 3.", exact=True).wait_for()
+    assert states() == {"synthetic": "current", "north": "outdated", "south": "unaffected"}
+    assert panel.get_by_role("link", name="Cicero").count() == 2
+    report = mcp_call(base, token, "atlas_project_attention", {"project_id": project["id"]})
+    late, = report["derivatives_to_review"]
+    assert late["title"] == "north" and late["file"]["id"] == file["id"]
+    assert late["sent"] == [{"app": "cicero", "uri": "hoard://cicero/deck/examp"}]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.close()
+
+
 def test_send_a_set_as_one_ordered_study_handoff(catalogue, headless, monkeypatch):
     from atlas_hoard.hoard_link import fam_open
 

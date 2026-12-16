@@ -1294,6 +1294,107 @@
     return details;
   }
 
+  const IMPACT_KINDS = {
+    result:["Resultado", "Result"], copy:["Copia de trabajo", "Working copy"], dataset:["Conjunto de datos", "Dataset"],
+    notebook:["Cuaderno", "Notebook"], figure:["Figura", "Figure"], story:["Relato", "Story"], model:["Modelo", "Model"],
+  };
+  const IMPACT_STATES = {
+    current:["Al día", "Up to date"],
+    unaffected:["Al día: el cambio no le afecta", "Up to date: the change does not affect it"],
+    outdated:["Desfasado", "Out of date"],
+    unchecked:["Sin comprobar con la revisión actual", "Not checked against the current revision"],
+    missing:["Falta el original o el resultado", "The original or the result is missing"],
+  };
+
+  function impactEntry(item) {
+    const row = node("li");
+    const link = node("a", item.title || item.uri);
+    link.href = item.view_url || item.uri;
+    const [es, en] = IMPACT_KINDS[item.kind] || [item.kind, item.kind];
+    const [stateEs, stateEn] = IMPACT_STATES[item.state] || [item.state, item.state];
+    const state = node("p", tr(stateEs, stateEn), item.review ? "state" : "muted");
+    state.dataset.state = item.state;
+    const detail = [tr(es, en), item.detail, item.source_seq && tr(`hecho con la revisión ${item.source_seq}`, `made from revision ${item.source_seq}`)];
+    if (item.added || item.removed) {
+      detail.push(tr(`${item.added} filas nuevas y ${item.removed} retiradas en su selección`,
+        `${item.added} rows added and ${item.removed} removed in its selection`));
+    }
+    row.append(link, state, node("p", detail.filter(Boolean).join(" · "), "muted"));
+    if (item.replaced_by) {
+      const next = node("a", tr("Abrir la figura que la sustituye", "Open its replacement"));
+      next.href = item.replaced_by;
+      row.append(next);
+    }
+    const where = [...(item.files || []).map(file => ({label:file.title, href:file.view_url})),
+      ...(item.sent || []).map(sent => ({label:typeof appName === "function" ? appName(sent.app) : sent.app, href:sent.uri}))];
+    if (where.length) {
+      const line = node("p", tr("También en: ", "Also in: "), "muted");
+      where.forEach((place, index) => {
+        if (index) line.append(", ");
+        const target = node("a", place.label);
+        target.href = place.href;
+        line.append(target);
+      });
+      row.append(line);
+    }
+    return row;
+  }
+
+  function fileImpact(file, call) {
+    const details = node("details", undefined, "external-references");
+    details.lang = tr("es", "en");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const list = node("ul", undefined, "reference-list");
+    const update = node("button", tr("Enviar la revisión actual a Nightingale", "Send the current revision to Nightingale"), "quiet");
+    update.type = "button";
+    update.hidden = true;
+    details.append(node("summary", tr("Qué depende de este archivo", "What depends on this file")), status, update, list);
+
+    async function load() {
+      status.textContent = tr("Comprobando lo que se hizo con este archivo…", "Checking what was made from this file…");
+      list.setAttribute("aria-busy", "true");
+      try {
+        const report = await call("file_impact", {file_id:file.id});
+        list.replaceChildren(...report.items.map(impactEntry));
+        update.hidden = !report.items.some(item => item.kind === "dataset" && item.app === "nightingale" &&
+          item.state !== "current" && item.state !== "missing");
+        const parts = [];
+        if (!report.items.length) parts.push(tr("Todavía no hay nada hecho a partir de este archivo.", "Nothing has been made from this file yet."));
+        else if (report.to_review) parts.push(tr(`${report.to_review} por revisar de ${report.items.length}.`, `${report.to_review} of ${report.items.length} to review.`));
+        else parts.push(tr("Todo lo hecho con este archivo está al día.", "Everything made from this file is up to date."));
+        if (report.tables === "unavailable") {
+          parts.push(tr("Nightingale no responde: faltan sus figuras, relatos y modelos.", "Nightingale did not answer: its figures, stories and models are not listed."));
+        }
+        status.textContent = parts.join(" ");
+      } catch {
+        status.textContent = tr("No se pudo comprobar.", "Could not check.");
+      } finally {
+        list.removeAttribute("aria-busy");
+      }
+    }
+    details.addEventListener("toggle", () => { if (details.open) load(); });
+    update.addEventListener("click", async () => {
+      update.disabled = true;
+      status.textContent = tr("Enviando la revisión actual…", "Sending the current revision…");
+      try {
+        const receipt = await call("file_dataset_send_revision", {file_id:file.id});
+        if (receipt.status === "done") await load();
+        else if (receipt.status === "schema_required") {
+          status.textContent = tr("Envía primero una revisión desde «Revisiones y sus derivados» para fijar la clave de fila.",
+            "Send a revision from \u201cRevisions and their outputs\u201d first to set the row key.");
+        } else {
+          status.textContent = tr("Nightingale no ha confirmado el envío.", "Nightingale did not confirm the handoff.");
+        }
+      } catch {
+        status.textContent = tr("Nightingale no ha confirmado el envío.", "Nightingale did not confirm the handoff.");
+      } finally {
+        update.disabled = false;
+      }
+    });
+    return details;
+  }
+
   function attachFileActions(call) {
     const card = document.getElementById?.("file-details");
     const detail = typeof fileDetails !== "undefined" ? fileDetails : null;
@@ -1301,7 +1402,7 @@
       const file = detail.file;
       const actions = node("div", undefined, "reference-actions");
       if (file.exists) actions.append(fileDownload(file));
-      const controls = [actions, filePreview(file, call), fileLineage(file, call), fileRevisions(file, call),
+      const controls = [actions, filePreview(file, call), fileImpact(file, call), fileLineage(file, call), fileRevisions(file, call),
         fileDeliveries(file, call), fileOutgoingDeliveries(file, call), studyPassages(file, call), studySource(file, call)];
       const path = file.relative_path || file.source_path || "";
       if (/\.(csv|tsv|xlsx|xlsm|parquet|json|jsonl|ndjson|sqlite|sqlite3|db)$/i.test(path)) {
@@ -1732,7 +1833,7 @@
       status.textContent = tr("Consultando el registro del proyecto…", "Checking project records…");
       try {
         const report = await call("project_attention", {project_id:projectId});
-        const {missing_files:files, results_to_review:reviews} = report;
+        const {missing_files:files, results_to_review:reviews, derivatives_to_review:derivatives = []} = report;
         results.replaceChildren();
         if (files.length) {
           const list = node("ul", undefined, "reference-list");
@@ -1769,7 +1870,18 @@
           }
           results.append(node("h3", tr("Resultados por revisar", "Results to review")), list);
         }
-        status.textContent = files.length || reviews.length
+        if (derivatives.length) {
+          const list = node("ul", undefined, "reference-list");
+          for (const item of derivatives) {
+            const row = impactEntry({...item, review:true});
+            const origin = node("p", tr("Archivo · ", "File · "));
+            origin.append(fileLink(item.file));
+            row.append(origin);
+            list.append(row);
+          }
+          results.append(node("h3", tr("Hecho con una revisión anterior", "Made from an earlier revision")), list);
+        }
+        status.textContent = files.length || reviews.length || derivatives.length
           ? tr("Según la disponibilidad y las revisiones registradas.", "Based on availability and registered revisions.")
           : tr("No hay pendientes en el registro actual.", "No project items to review in the current record.");
       } catch {

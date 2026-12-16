@@ -7,9 +7,11 @@ from concurrent.futures import ThreadPoolExecutor
 import csv
 from difflib import unified_diff
 import hashlib
+import hmac
 import io
 import json
 import os
+import secrets
 from urllib.parse import urlencode
 
 from .file_handoffs import FileHandoffs
@@ -93,6 +95,7 @@ class LinePreview:
 class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, ReferenceSets, RevisionCopies, Workspace):
     def __init__(self, data_dir, root):
         super().__init__(data_dir, root)
+        self._download_key = secrets.token_bytes(32)
         with self.db:
             self._init_file_handoffs()
             self._init_outgoing_deliveries()
@@ -347,15 +350,41 @@ class CatalogueWorkspace(FileHandoffs, OutgoingDeliveries, ProjectBundles, Refer
         return self._registered_source_path(file_id, app_id(caller), revision)
 
     def file_download(self, args, caller):
-        file_id = args.get("file_id")
+        file_id, caller = args.get("file_id"), app_id(caller)
         if args.get("revision") is not None:
-            result = self.file_revision(args, caller)
+            reader = self._exact_reader(file_id, caller, args["revision"])
+            result = self.file_revision(args, reader)
             response = {"ok": True, "state": result["state"], "ref": result["ref"]}
             if result["state"] == "available":
-                response.update(download_url=result["download_url"], filename=result["filename"])
+                url = self._ticketed(result["download_url"], file_id, reader, result["ref"]["revision"], caller)
+                response.update(download_url=url, filename=result["filename"])
             return response
         original = self.registered_original(file_id, caller)
-        return {"ok": True, "download_url": f"/api/files/{file_id}/download", "filename": original.name}
+        url = self._ticketed(f"/api/files/{file_id}/download", file_id, caller, None, caller)
+        return {"ok": True, "download_url": url, "filename": original.name}
+
+    def _exact_reader(self, file_id, caller, revision):
+        """An app that was handed an exact reference (address and full digest) reads that revision, member or not."""
+        with self._lock:
+            known = str(revision).startswith("sha256:") and self.db.execute(
+                "SELECT 1 FROM file_revisions WHERE file_id=? AND revision=?", (str(file_id), revision)).fetchone()
+        return "hub" if known else caller
+
+    def _ticket(self, file_id, reader, revision):
+        message = canonical([str(file_id), reader, revision or ""]).encode()
+        return reader + "." + hmac.new(self._download_key, message, hashlib.sha256).hexdigest()
+
+    def _ticketed(self, url, file_id, reader, revision, caller):
+        """Apps fetch the bytes with a plain GET: the link itself carries who asked for it. The page has its cookie."""
+        if caller == "ui":
+            return url
+        query = urlencode({"ticket": self._ticket(file_id, reader, revision)})
+        return url + ("&" if "?" in url else "?") + query
+
+    def ticket_reader(self, file_id, revision, ticket):
+        reader = (ticket or "").partition(".")[0]
+        valid = reader and hmac.compare_digest(self._ticket(file_id, reader, revision).encode(), ticket.encode())
+        return reader if valid else None
 
     def file_revision(self, args, caller):
         caller = app_id(caller)

@@ -6,7 +6,9 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+from urllib.error import HTTPError
 from urllib.parse import urlencode
+from urllib.request import urlopen
 
 import pytest
 
@@ -908,7 +910,7 @@ def test_download_original_from_search_and_its_file_card(catalogue, headless):
     assert descriptor["filename"] == filename
     page.goto(base + "/?file=" + file["id"])
     link = page.locator("#file-details").get_by_role("link", name="Download original")
-    assert link.get_attribute("href") == descriptor["download_url"]
+    assert link.get_attribute("href") == descriptor["download_url"].partition("?")[0]
     page.close()
 
 
@@ -1425,6 +1427,25 @@ def test_keep_a_revision_and_download_it_after_the_original_changes(catalogue, h
     assert path.read_bytes() == b"synthetic replacement"
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.close()
+
+
+def test_another_app_reads_an_exact_revision_with_the_link_it_was_given(catalogue):
+    store, base, _ = catalogue
+    project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
+    path = Path(project["shared_path"]) / "synthetic.csv"
+    path.write_bytes(b"id,units\n1,5\n")
+    file = store.dispatch("atlas_file_register", {
+        "project_id": project["id"], "relative_path": "shared/synthetic.csv",
+    })["file"]
+    exact = {"file_id": file["id"], "revision": file["revision"]}
+
+    given = store.dispatch("atlas_file_download", exact, "nightingale")
+    with urlopen(base + given["download_url"], timeout=10) as response:
+        assert response.read() == b"id,units\n1,5\n"
+    for url in (given["download_url"].partition("&ticket")[0], given["download_url"] + "0"):
+        with pytest.raises(HTTPError) as refused:
+            urlopen(base + url, timeout=10)
+        assert refused.value.code == 401
 
 
 def test_send_a_kept_table_revision_and_reopen_its_confirmed_dataset(catalogue, headless, monkeypatch):

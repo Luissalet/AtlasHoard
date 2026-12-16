@@ -29,7 +29,11 @@ def make_server(store, token, port=0):
                 return super().do_GET()
             if not self.same_origin():
                 return self.reply({"ok": False, "error": "origin refused"}, 403)
+            params = parse_qs(address.query)
+            revision = params.get("revision", [None])[0]
             identity = self.authorized()
+            if not identity and action == "download":
+                identity = store.ticket_reader(file_id, revision, params.get("ticket", [""])[0])
             if not identity:
                 return self.reply({"ok": False, "error": "authentication required"}, 401)
 
@@ -37,7 +41,6 @@ def make_server(store, token, port=0):
             if path == PROJECT_BUNDLE_PATH:
                 return self.project_bundle(address.query, caller)
 
-            revision = parse_qs(address.query).get("revision", [None])[0]
             try:
                 original, filename, kept = store.download_source(file_id, caller, revision)
             except StoreError as exc:

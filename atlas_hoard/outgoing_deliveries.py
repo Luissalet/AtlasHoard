@@ -88,6 +88,8 @@ class OutgoingDeliveries:
     @staticmethod
     def _delivery_reply(response, request_id, app):
         unavailable = {"status": "unavailable", "request_id": request_id}
+        if response.get("error"):
+            unavailable["error"] = str(response["error"])[:300]
         receipt = response.get("result")
         if not response.get("ok") or not isinstance(receipt, dict) or receipt.get("request_id") != request_id:
             return unavailable

@@ -163,3 +163,5 @@ Tests use isolated folders and synthetic data.
 ## Licence
 
 MIT.
+
+The read-only `atlas_link_health` tool takes no arguments. It returns the app ID and version through the authenticated HTTP tool call without reading projects.

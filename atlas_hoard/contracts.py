@@ -43,6 +43,7 @@ RECIPE = {"recipe": field("object", description="Operation/version, model revisi
 
 def catalogue():
     specs = [
+        ("atlas_link_health", "Check the HTTP tool connection. Comprobar la conexión HTTP de herramientas.", {}, [], True),
         ("atlas_project_create", "Create a local shared project: shared files and native folders for its Hoards. Returns real filesystem paths. Never imports existing data automatically.",
          {"name": field(maxLength=200), "owner": field(), "members": field("array", items=field()), "sphere": field(), "goal": field(maxLength=2000), **RECEIPT}, ["name"], False),
         ("atlas_project_update", "Change project title, goal, membership or archive status. Its path stays stable; no original file is moved or deleted.",

@@ -178,6 +178,12 @@ def make_server(store, token, port=0):
                 # identity after authenticating that sibling's own token.
                 tool = body.get("name") or body.get("tool")
                 arguments = body.get("arguments", {})
+                if tool == "atlas_link_health":
+                    if arguments != {}:
+                        raise StoreError("atlas_link_health takes no arguments")
+                    return self.reply({"ok": True, "tool": tool, "result": {
+                        "ok": True, "app": "atlas", "version": __version__,
+                    }})
                 result = store.dispatch(tool, arguments, caller)
                 family.record_call(tool, ok=True, caller=caller)
                 return self.reply({"ok": True, "tool": tool, "result": result})

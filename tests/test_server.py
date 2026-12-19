@@ -54,6 +54,28 @@ def test_health_is_public_catalogue_and_calls_are_authenticated(app):
     assert linked["inputSchema"]["required"] == ["project_id", "source_path"]
 
 
+def test_link_health_does_not_dispatch_to_workspace(app, monkeypatch):
+    from atlas_hoard import __version__
+
+    base, store = app
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Health must not access the workspace")
+
+    monkeypatch.setattr(store, "dispatch", forbidden)
+    headers = {"Authorization": "Bearer operator-token"}
+    code, raw, _ = http(base, "/api/agent/tools", headers=headers)
+    assert code == 200
+    probe = next(row for row in json.loads(raw)["tools"] if row["name"] == "atlas_link_health")
+    assert probe["annotations"]["readOnlyHint"] is True
+    assert not probe["inputSchema"].get("required")
+    code, raw, _ = http(base, "/api/agent/call", {
+        "name": probe["name"], "arguments": {}, "caller": "hub-link-check",
+    }, headers)
+    assert code == 200
+    assert json.loads(raw)["result"] == {"ok": True, "app": "atlas", "version": __version__}
+
+
 def test_completed_ui_registration_uses_new_receipt_and_reads_changed_original(app, monkeypatch):
     import hashlib
     from pathlib import Path

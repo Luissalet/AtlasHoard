@@ -163,3 +163,5 @@ Las pruebas usan carpetas aisladas y datos sintéticos.
 ## Licencia
 
 MIT.
+
+La herramienta de solo lectura `atlas_link_health` acepta una llamada HTTP autenticada sin argumentos. Devuelve el ID y la versión de la app sin consultar los proyectos.

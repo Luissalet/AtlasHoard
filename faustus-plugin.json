@@ -10,10 +10,11 @@
     "url_default": "http://127.0.0.1:5203", "ui_url": "{APP_URL}",
     "health": {"path": "/api/health", "expect": {"service": "atlas-hoard"}},
     "identify": {"service": ["atlas-hoard"], "title": ["atlas's hoard"]},
-    "launch_hint": {"kind": "process", "executable": "{PYTHON}", "argv": ["-m", "atlas_hoard", "--no-browser"], "cwd": "{ATLAS_DIR}", "readiness": {"url": "{APP_URL}/api/health", "timeout_s": 20}}
+    "launch_hint": {"kind": "process", "executable": "{PYTHON}", "argv": ["-m", "atlas_hoard", "--no-browser"], "cwd": "{ATLAS_DIR}", "port_argument": "--port", "readiness": {"url": "{APP_URL}/api/health", "timeout_s": 20}}
   },
   "mcp": {"transport": "stdio", "command": "{PYTHON}", "args": ["{ATLAS_DIR}/mcp_server.py"], "env": {"ATLAS_URL": "{APP_URL}", "ATLAS_TOKEN_FILE": "{TOKEN_FILE}"}, "optional_env": []},
   "x-family": {
+    "hosted": true,
     "materials": {
       "v": 1,
       "things": [

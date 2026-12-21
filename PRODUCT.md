@@ -41,8 +41,8 @@ BookHoard and WatchHoard are independent and outside this scope.
 - Never automatically migrate existing projects or scan unrelated user data.
 - Default pending the optional organization answer: a folder per shared
   project, containing `shared/` and `hoards/<app>/` native project folders.
-- Default storage location on this workstation: `D:\LocalAI\HoardStorage`;
-  configurable on first launch, never silently changed for an existing store.
+- The storage location is chosen on first launch and never silently changed for an
+  existing store.
 
 ## Brand Commitments
 

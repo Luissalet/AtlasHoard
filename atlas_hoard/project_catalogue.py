@@ -16,12 +16,15 @@ from urllib.parse import urlencode
 
 from .file_handoffs import FileHandoffs
 from .file_impact import FileImpact
+from .file_text import FileText
 from .hoard_link import fam_know, fam_open, family
 from .outgoing_deliveries import OutgoingDeliveries
 from .playbooks import Playbooks
 from .project_bundles import ProjectBundles
+from .received import Received
 from .reference_sets import ReferenceSets
 from .revision_copies import RevisionCopies, copy_verified
+from .run_worker import RunWorker
 from .store import MAX_FILE_BYTES, StoreError, Workspace, app_id, canonical, search_text, text
 
 
@@ -94,7 +97,7 @@ class LinePreview:
                 "last_line": self.first + len(lines) - 1, "total_lines": total, "truncated": length > 8192}
 
 
-class _Catalogue(FileHandoffs, OutgoingDeliveries, Playbooks, ProjectBundles, ReferenceSets, RevisionCopies, Workspace):
+class _Catalogue(FileHandoffs, FileText, OutgoingDeliveries, Playbooks, ProjectBundles, Received, ReferenceSets, RevisionCopies, RunWorker, Workspace):
     def __init__(self, data_dir, root):
         super().__init__(data_dir, root)
         self._download_key = secrets.token_bytes(32)
@@ -104,6 +107,7 @@ class _Catalogue(FileHandoffs, OutgoingDeliveries, Playbooks, ProjectBundles, Re
             self._init_revision_copies()
             self._init_reference_sets()
             self._init_playbooks()
+            self._init_run_worker()
             self.db.execute("""CREATE TABLE IF NOT EXISTS family_references (
                 project_id TEXT NOT NULL REFERENCES projects(id),
                 uri TEXT NOT NULL, locator TEXT NOT NULL, title TEXT NOT NULL,
@@ -153,6 +157,11 @@ class _Catalogue(FileHandoffs, OutgoingDeliveries, Playbooks, ProjectBundles, Re
             "atlas_run": self.run_get,
             "atlas_run_step_done": self.run_step_done,
             "atlas_run_remove": self.run_remove,
+            "atlas_run_work": self.run_work,
+            "atlas_step_options": self.step_options,
+            "atlas_material_save": self.material_save,
+            "atlas_file_text": self.file_text,
+            "atlas_file_write": self.file_write,
             "atlas_file_revision_keep": self.file_revision_keep,
             "atlas_file_revision_compare": self.file_revision_compare,
             "atlas_file_revision_copy": self.file_revision_copy,

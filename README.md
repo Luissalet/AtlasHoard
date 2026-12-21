@@ -68,6 +68,18 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - Atlas stores references to results already produced by the applications that do the OCR, transcription, indexing or inference. In **Resultados reutilizables**, **Registrar resultado** links a registered output to its source files and recipe. Each saved entry shows its source and output revisions and full recipe. **Comprobar ahora** checks those revisions against the files on disk.
 - Lookup takes a project, source IDs and a recipe. A hit requires matching source and output hashes and the exact recipe, with an operation and version plus options and a model revision when applicable. Publishing records the source revisions used to produce the output. If those revisions differ from the current ones, Atlas rejects publication.
 
+**Jobs that do themselves**
+- A step of a recipe can say what it makes (`make: {"to": "deck/pptx"}`): starting the job asks the Hub for the conversion, brings the result to the step's folder, checks it and goes on with the next step. The job stops at a step for a person or at a problem, and goes on from there (`atlas_run_work`). `atlas_step_options` lists what the family can make from a file or a kind of material.
+- A followed job looks at its inputs: when one changes, only the steps that used it are done again, over the same files. The outputs they replace stay among the revisions.
+
+**From other apps and back**
+- Anything another app holds can be saved in a project (`atlas_material_save`): a document, a picture, a recording, a piece, a text or a link. The file keeps the address and revision it came from, and the same content is not saved twice.
+- Projects, files, jobs and marked passages can be looked at and taken from the Hub, each as what it is: a photo is an image, a CSV a table, a DOCX also Markdown (`x-family.materials`).
+
+**Changes an app proposes**
+- An app can change a text, a table or a project's details without touching them: each sentence, cell, row or detail is kept apart with its value before and after, to keep or discard one by one, and any decision can be undone.
+- `atlas_file_write` replaces the text of a file in its encoding and keeps the revision it had. In a table, only the rows that change are written.
+
 **Multimodal anchors**
 - Mark a precise place in a registered file revision: text range, spreadsheet cells, PDF page and rectangle, image region, audio/video time range, 3D part (GLB, glTF, OBJ or STL) or code symbol, with comments.
 - When a new revision is registered or refreshed, Atlas re-locates every anchor and records it as intact, moved, changed or lost for that revision; anchors and comments stay pinned to the revision they were made on. The project's **Anclas / Anchors** tab lists them per file and revision and creates text, cell, PDF and other anchors from form fields. PDF text positions need the optional `pypdf` package. See [docs/ANCHORS.md](docs/ANCHORS.md).

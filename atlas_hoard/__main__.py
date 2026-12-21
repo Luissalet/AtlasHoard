@@ -36,11 +36,13 @@ def main():
     server = make_server(store, token, args.port)
     if not args.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(f"http://127.0.0.1:{server.server_port}/")).start()
+    store.resume_runs()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        store.stop_workers()
         server.server_close()
         store.close()
 

@@ -68,6 +68,18 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - Atlas guarda referencias a resultados ya producidos por las aplicaciones que hacen el OCR, la transcripción, la indexación o la inferencia. En **Resultados reutilizables**, **Registrar resultado** vincula una salida registrada con sus archivos de origen y su receta. Cada entrada guardada muestra las revisiones de los orígenes y de la salida, y la receta completa. **Comprobar ahora** contrasta esas revisiones con los archivos del disco.
 - La consulta recibe un proyecto, los IDs de origen y una receta. Para reutilizar un resultado deben coincidir los hashes de los orígenes y de la salida, y la receta exacta, con la operación y la versión, más las opciones y la revisión del modelo cuando proceda. La publicación registra las revisiones de origen usadas para producir la salida. Si difieren de las actuales, Atlas rechaza la publicación.
 
+**Encargos que se hacen solos**
+- Un paso de una receta puede decir qué hace (`make: {"to": "deck/pptx"}`): al empezar el encargo se pide la conversión al Hub, el resultado llega a la carpeta del paso, se comprueba y se sigue con el siguiente. El encargo se para en un paso para una persona o en un problema, y sigue desde ahí (`atlas_run_work`). `atlas_step_options` enumera lo que la familia sabe hacer con un archivo o con una clase de material.
+- Un encargo que se sigue mira sus entradas: cuando una cambia, solo se rehacen los pasos que la usaron, sobre los mismos archivos. Lo que sustituyen queda entre sus revisiones.
+
+**Desde otras apps y hacia ellas**
+- Lo que tenga otra app se puede guardar en un proyecto (`atlas_material_save`): un documento, una imagen, una grabación, una pieza, un texto o un enlace. El archivo conserva la dirección y la revisión de donde salió, y el mismo contenido no se guarda dos veces.
+- Los proyectos, archivos, encargos y pasajes marcados se ven y se cogen desde el Hub, cada uno como lo que es: una foto es una imagen, un CSV una tabla, un DOCX también Markdown (`x-family.materials`).
+
+**Cambios que propone una app**
+- Una app puede cambiar un texto, una tabla o los datos de un proyecto sin tocarlos: cada frase, celda, fila o dato se guarda aparte con su valor de antes y el de después, para conservarlo o descartarlo uno a uno, y cualquier decisión se deshace.
+- `atlas_file_write` cambia el texto de un archivo en su codificación y guarda la revisión que tenía. En una tabla solo se escriben las filas que cambian.
+
 **Anclas multimodales**
 - Marca un lugar exacto de la revisión de un archivo registrado: rango de texto, celdas, página y rectángulo de un PDF, región de imagen, intervalo de audio o vídeo, pieza 3D (GLB, glTF, OBJ o STL) o símbolo de código, con comentarios.
 - Cuando se registra o refresca una revisión nueva, Atlas vuelve a localizar cada ancla y la anota como intacta, movida, cambiada o perdida en esa revisión; las anclas y sus comentarios siguen fijados a la revisión en la que se hicieron. La pestaña **Anclas / Anchors** del proyecto las lista por archivo y revisión y crea anclas de texto, celdas, PDF y otras desde campos de formulario. Las posiciones de texto en PDF necesitan el paquete opcional `pypdf`. Véase [docs/ANCHORS.es.md](docs/ANCHORS.es.md).

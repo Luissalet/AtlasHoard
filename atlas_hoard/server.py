@@ -12,18 +12,33 @@ from urllib.parse import urlsplit
 from . import __version__
 from .contracts import catalogue
 from .store import StoreError
-from . import family_links, family_related, open_uri
+from . import family_links, family_related, materials, open_uri, proposals as proposed
 from .hoard_link import family
 from .hoard_link.copilot import COPILOT_PUBLIC_PATHS
 from .hoard_link.copilot_stdlib import CopilotRelay
+from .hoard_link.agentkit import AppError
+from .hoard_link import fam_proposals
 
 UI = Path(__file__).parent / "ui"
 MAX_BODY = 256 * 1024
+MAX_CALL = 8 * 1024 * 1024       # a whole text file may come in a call
 
 
 def make_server(store, token, port=0):
     session = secrets.token_urlsafe(32)
     relay = CopilotRelay("atlas", store.data_dir, app_name="Atlas's Hoard")
+    provider = materials.Materials(store)
+    proposals = proposed.build(store, catalogue(common=False))
+    writes = {tool["name"] for tool in catalogue(common=False) if not tool["annotations"]["readOnlyHint"]}
+
+    def as_proposal(body, tool, arguments, headers):
+        """The answer of a call made «as a proposal» (or of a ``proposal_*`` tool); None when it runs as always."""
+        who = {"agent": str(body.get("agent") or headers.get("X-Agent-Id") or "")[:80], "session": str(body.get("session") or headers.get("X-Agent-Session") or "")[:120]}
+        if proposals.has_tool(tool):
+            return proposals.call_tool(tool, arguments, **who)
+        apart = proposals.plan(tool, arguments, write=tool in writes, mode=str(body.get("mode") or headers.get("X-Hoard-Mode") or ""),
+                               proposal=str(body.get("proposal") or headers.get("X-Hoard-Proposal") or ""), reason=str(body.get("reason") or "")[:200], **who)
+        return apart() if apart is not None else None
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -36,7 +51,7 @@ def make_server(store, token, port=0):
             self.send_header("Content-Length", str(len(raw)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
             if cookie:
                 self.send_header("Set-Cookie", f"atlas_session={session}; HttpOnly; SameSite=Strict; Path=/")
             self.end_headers()
@@ -92,7 +107,11 @@ def make_server(store, token, port=0):
                 return self.reply({"ok": False, "error": "origin refused"}, 403)
             path = urlsplit(self.path).path
             if path == "/api/health":
-                return self.reply({"ok": True, **family.health_block(), "service": "atlas-hoard", "version": __version__})
+                return self.reply({"ok": True, **family.health_block(), "service": "atlas-hoard", "version": __version__,
+                                   **({"busy": True} if getattr(store, "working", bool)() else {})})
+            if path == fam_proposals.SCRIPT_PATH:
+                from .hoard_link.proposals_element import PROPOSALS_JS
+                return self.reply(PROPOSALS_JS.encode(), content_type="text/javascript; charset=utf-8")
             if path.startswith("/api/copilot/"):
                 if path not in COPILOT_PUBLIC_PATHS and not self.authorized():
                     return self.reply({"ok": False, "error": "authentication required"}, 401)
@@ -120,6 +139,11 @@ def make_server(store, token, port=0):
             identity = self.authorized()
             if not identity:
                 return self.reply({"ok": False, "error": "authentication required"}, 401)
+            if path in materials.PATHS:
+                status, body, file = materials.answer(provider, path, urlsplit(self.path).query)
+                return materials.send(self, *file) if file else self.reply(body, status)
+            if path == fam_proposals.PATH or path.startswith(fam_proposals.PATH + "/"):
+                return self.proposal_answer(lambda: proposed.get(proposals, path, urlsplit(self.path).query))
             if path in family_related.ROUTES:
                 # «Related across the family»: bounded by the shared package's timeout, so this thread is free soon.
                 status, body = family_related.answer(store, path, urlsplit(self.path).query)
@@ -137,6 +161,12 @@ def make_server(store, token, port=0):
             if path == "/api/status":
                 return self.reply({"ok": True, "root": str(store.root), "version": __version__, **store.dispatch("atlas_projects", caller="ui")})
             return self.reply({"ok": False, "error": "not found"}, 404)
+
+        def proposal_answer(self, work):
+            try:
+                return self.reply(work())
+            except AppError as error:
+                return self.reply({"ok": False, **error.to_dict()}, error.status)
 
         def do_POST(self):
             identity = self.authorized()
@@ -161,13 +191,21 @@ def make_server(store, token, port=0):
                     payload = None
                 status, body = family_links.answer_post(payload)
                 return self.reply(body, status)
-            if urlsplit(self.path).path != "/api/agent/call":
+            path = urlsplit(self.path).path
+            if path == fam_proposals.PATH or path.startswith(fam_proposals.PATH + "/"):
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    payload = json.loads(self.rfile.read(length)) if 0 < length <= 8 * MAX_BODY else {}
+                except ValueError:
+                    payload = {}
+                return self.proposal_answer(lambda: proposed.post(proposals, path, payload if isinstance(payload, dict) else {}))
+            if path != "/api/agent/call":
                 return self.reply({"ok": False, "error": "not found"}, 404)
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= MAX_BODY:
+                if not 0 < length <= MAX_CALL:
                     self.close_connection = True
-                    return self.reply({"ok": False, "error": "body must be 1..256 KiB"}, 413)
+                    return self.reply({"ok": False, "error": "body must be 1 byte to 8 MiB"}, 413)
                 body = json.loads(self.rfile.read(length))
                 if not isinstance(body, dict):
                     raise StoreError("request must be an object")
@@ -184,11 +222,15 @@ def make_server(store, token, port=0):
                     return self.reply({"ok": True, "tool": tool, "result": {
                         "ok": True, "app": "atlas", "version": __version__,
                     }})
-                result = store.dispatch(tool, arguments, caller)
+                result = as_proposal(body, tool, arguments, self.headers) if identity == "agent" and isinstance(arguments, dict) else None
+                if result is None:
+                    result = store.dispatch(tool, arguments, caller)
                 family.record_call(tool, ok=True, caller=caller)
                 return self.reply({"ok": True, "tool": tool, "result": result})
             except StoreError as exc:
                 return self.reply({"ok": False, "error": str(exc)}, exc.status)
+            except AppError as exc:
+                return self.reply({"ok": False, **exc.to_dict()}, exc.status)
             except (ValueError, TypeError, KeyError):
                 return self.reply({"ok": False, "error": "invalid request"}, 400)
             except Exception:

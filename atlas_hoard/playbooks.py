@@ -15,6 +15,7 @@ import secrets
 import time
 import unicodedata
 
+from .run_worker import clean_make
 from .store import StoreError, app_id, canonical, text
 
 CHECKS = ("extension", "min_bytes", "columns", "min_rows", "contains")
@@ -58,7 +59,9 @@ def clean_spec(args):
         missing = [value for value in uses if value not in known]
         if missing:
             raise StoreError(f"step {title} uses something that comes later or does not exist: {', '.join(map(str, missing))}")
-        steps.append({"key": key(entry, title), "title": title, "instructions": text(entry.get("instructions", ""), "instructions", 8000),
+        make = clean_make(entry.get("make"))
+        steps.append({"key": key(entry, title), "title": title, **({"make": make} if make else {}),
+                      "instructions": text(entry.get("instructions", ""), "instructions", 8000),
                       "uses": list(dict.fromkeys(uses)), "output": text(entry.get("output", ""), "output") or None,
                       "app": app_id(entry["app"]) if entry.get("app") else None, "checks": checks(entry)})
     return {"goal": text(args.get("goal", ""), "goal", 2000), "inputs": inputs, "steps": steps}
@@ -245,9 +248,12 @@ class Playbooks:
             folder = f"shared/{slug(name, 'encargo')}-{uid[:6]}"
             for number, step in enumerate(spec["steps"], 1):
                 (self._folder(project) / folder / f"{number:02d}-{step['key']}").mkdir(parents=True)
-            self.db.execute("INSERT INTO playbook_runs VALUES (?,?,?,?,?,?,?,?,?)",
+            self.db.execute("INSERT INTO playbook_runs (id, playbook_id, project_id, name, folder, spec, inputs, steps, created) VALUES (?,?,?,?,?,?,?,?,?)",
                             (uid, playbook["id"], project["id"], name, folder, canonical(spec), canonical(chosen), "{}", time.time()))
-            return self._run_report(self._run(uid, caller), caller)
+            report = self._run_report(self._run(uid, caller), caller)
+        if args.get("work", True) and spec["steps"][0].get("make"):
+            return self.run_work({"id": uid, "follow": args.get("follow")}, caller)
+        return report
 
     def _run(self, run_id, caller):
         row = self.db.execute("SELECT * FROM playbook_runs WHERE id=?", (str(run_id),)).fetchone()
@@ -299,7 +305,9 @@ class Playbooks:
             steps.append(view)
         done = sum(step["state"] in ("done", "changed") for step in steps)
         following = next((step for step in steps if step["state"] not in ("done", "changed", "waiting")), None)
+        auto = json.loads(row["auto"] or "{}")
         report = {"ok": True, "state": "finished" if done == len(steps) else "open", "run": {
+            "work": {key: auto[key] for key in ("state", "step", "error", "since", "follow", "conversion") if key in auto},
             "id": row["id"], "uri": f"hoard://atlas/run/{row['id']}", "name": row["name"], "playbook_id": row["playbook_id"],
             "project_id": project["id"], "goal": spec["goal"], "created": row["created"], "folder": str(root),
             "inputs": [{**entry, **material[entry["key"]], "started_with": inputs[entry["key"]]["revision"]} for entry in spec["inputs"]],
@@ -337,7 +345,7 @@ class Playbooks:
             for row in rows:
                 report = self._run_report(row, caller)
                 run = report["run"]
-                found.append({"state": report["state"], **{key: run[key] for key in ("id", "uri", "name", "done", "total", "next", "created", "folder")}})
+                found.append({"state": report["state"], **{key: run[key] for key in ("id", "uri", "name", "done", "total", "next", "created", "folder", "work")}})
             return {"ok": True, "runs": found}
 
     def run_remove(self, args, caller):

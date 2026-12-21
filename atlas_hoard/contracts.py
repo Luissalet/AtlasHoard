@@ -41,7 +41,13 @@ RECIPE = {"recipe": field("object", description="Operation/version, model revisi
           "source_ids": field("array", items=field(), minItems=1, maxItems=20)}
 
 
-def catalogue():
+MAKE = field("object", description="What the step makes on its own through the Hub: to is a material (deck/pptx, audio/wav, text/markdown); route fixes one of the ways atlas_step_options lists.",
+             properties={"to": field(), "route": field(), "args": field("object"), "app": field(), "does": field("object")}, required=["to"])
+PLAYBOOK["steps"]["items"]["properties"]["make"] = MAKE
+
+
+def catalogue(common=True):
+    """Atlas's tools and, with ``common``, the ``proposal_*`` ones every app of the family shares."""
     specs = [
         ("atlas_link_health", "Check the HTTP tool connection. Comprobar la conexión HTTP de herramientas.", {}, [], True),
         ("atlas_project_create", "Create a local shared project: shared files and native folders for its Hoards. Returns real filesystem paths. Never imports existing data automatically.",
@@ -102,6 +108,17 @@ def catalogue():
          {"result_id": field()}, ["result_id"], False),
         ("atlas_result_lineage_publish", "Publish every recorded output-to-source dependency of a result in central memory, including the exact revision addresses.",
          {"result_id": field()}, ["result_id"], False),
+        ("atlas_material_save", "Save a file, a text or a web address in a project and register it, with the address and revision it came from. A taken name gets a number; nothing is overwritten. Guardar algo en un proyecto.",
+         {**PROJECT, "path": field(), "text": field(), "url": field(), "title": field(maxLength=200), "name": field(maxLength=200),
+          "origin": field("object", properties={"uri": field(), "revision": field(), "locator": field()})}, ["project_id"], False),
+        ("atlas_file_text", "Read the whole text of a registered text file and, for a CSV or TSV, its rows by name. Leer un archivo de texto entero.",
+         {"file_id": field()}, ["file_id"], True),
+        ("atlas_file_write", "Replace the text of a registered text file. The revision it had is kept and can be restored. Pass revision to refuse a write over a newer one. Escribir un archivo de texto.",
+         {"file_id": field(), "text": field(), "revision": field()}, ["file_id", "text"], False),
+        ("atlas_step_options", "List what the family can make from a file (file_id) or a material (from, such as audio/wav): what each step of a recipe can do on its own. Qué se puede hacer con un archivo.",
+         {"file_id": field(), "from": field(), "to": field()}, [], True),
+        ("atlas_run_work", "Do every step of a job that can do itself, through the Hub, and stop at a step for a person or a problem. follow=true repeats the affected steps when an input changes; stop=true leaves it. Hacer los pasos de un encargo.",
+         {"id": field(), "follow": field("boolean"), "stop": field("boolean"), "wait_s": field("number")}, ["id"], False),
         ("atlas_project_attention", "List missing files, affected reusable results and the datasets, notebooks, figures, stories and models left behind by a newer registered revision, with links to the recorded input and output revisions. Does not read file contents or refresh hashes.",
          PROJECT, ["project_id"], True),
         ("atlas_catalogue_search", "Search registered files by title or path across projects available to the caller. Filter by sphere or availability. Returns 20 exact file addresses per page.",
@@ -241,7 +258,10 @@ def catalogue():
         ("atlas_anchor_comment", "Add a comment to an anchor, pinned to the file revision current at that moment; it stays on that revision and shows later what happened to the place.",
          {"anchor_id": field(), "text": field(maxLength=4000), **RECEIPT}, ["anchor_id", "text"], False),
     ]
+    if common:
+        from .proposals import common_tools
+        shared = common_tools()
     return [{"name": name, "description": description,
              "inputSchema": {"type": "object", "properties": props, "required": required, "additionalProperties": False},
              "annotations": {"readOnlyHint": read, "destructiveHint": False, "openWorldHint": False}}
-            for name, description, props, required, read in specs]
+            for name, description, props, required, read in specs] + (shared if common else [])

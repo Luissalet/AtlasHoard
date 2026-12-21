@@ -137,3 +137,38 @@ class FileText:
                 with self.db:
                     row = self._refresh(row, project)
             return {"ok": True, "changed": row["revision"] != before, "previous_revision": before, "file": self._file_view(row, project)}
+
+    def table_edit(self, args, caller):
+        """Cells, new rows and rows taken out of a table, in one write."""
+        caller = app_id(caller)
+        cells, rows, gone = args.get("set") or [], args.get("add") or [], args.get("remove") or []
+        if not (cells or rows or gone):
+            raise StoreError("nothing to change: pass set, add or remove")
+
+        def change(document):
+            columns = document["columns"]
+
+            def known(name):
+                if name not in columns:
+                    raise StoreError(f"there is no column «{name}»; the columns are {', '.join(columns)}")
+                return name
+
+            def row_of(name):
+                found = next((row for row in document["rows"] if row["id"] == name), None)
+                if found is None:
+                    raise StoreError(f"there is no row «{name}»", 404)
+                return found
+
+            for cell in cells:
+                row_of(cell["row"])["cells"][known(cell["column"])] = str(cell["value"])
+            for name in gone:
+                document["rows"].remove(row_of(name))
+            for i, row in enumerate(rows):
+                document["rows"].append({"id": f"\0{i}", "cells": {name: str(row["cells"].get(name, "")) for name in columns if [known(key) for key in row["cells"]] or True}})
+
+        with self._lock:
+            _row, _project, _view, path, (text, _encoding, _newline) = self._text_file(args.get("file_id"), caller)
+            if path.suffix.lower() not in TABLES:
+                raise StoreError("only CSV and TSV files are edited by cells", 415)
+            written = write_table(text, path.suffix.lower(), change)
+            return self.file_write({"file_id": args["file_id"], "text": written, **({"revision": args["revision"]} if args.get("revision") else {})}, caller)

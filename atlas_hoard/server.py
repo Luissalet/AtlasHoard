@@ -17,7 +17,7 @@ from .hoard_link import family
 from .hoard_link.copilot import COPILOT_PUBLIC_PATHS
 from .hoard_link.copilot_stdlib import CopilotRelay
 from .hoard_link.agentkit import AppError
-from .hoard_link import fam_proposals
+from .hoard_link import fam_gestures, fam_proposals
 
 UI = Path(__file__).parent / "ui"
 MAX_BODY = 256 * 1024
@@ -28,6 +28,7 @@ def make_server(store, token, port=0):
     session = secrets.token_urlsafe(32)
     relay = CopilotRelay("atlas", store.data_dir, app_name="Atlas's Hoard")
     provider = materials.Materials(store)
+    gestures = fam_gestures.describe(fam_gestures.find_manifest(Path(__file__).parent), "atlas", "Atlas", things=True)
     proposals = proposed.build(store, catalogue(common=False))
     writes = {tool["name"] for tool in catalogue(common=False) if not tool["annotations"]["readOnlyHint"]}
 
@@ -106,6 +107,11 @@ def make_server(store, token, port=0):
             if not self.same_origin():
                 return self.reply({"ok": False, "error": "origin refused"}, 403)
             path = urlsplit(self.path).path
+            shared = fam_gestures.serve_file(path)
+            if shared:
+                return self.reply(shared[0], content_type=shared[1])
+            if path == fam_gestures.INFO_PATH:
+                return self.reply(gestures)
             if path == "/api/health":
                 return self.reply({"ok": True, **family.health_block(), "service": "atlas-hoard", "version": __version__,
                                    **({"busy": True} if getattr(store, "working", bool)() else {})})
@@ -118,13 +124,10 @@ def make_server(store, token, port=0):
                 if relay.handle(self):
                     return None
             if path == "/":
-                return self.reply(relay.inject_html((UI / "index.html").read_bytes()), content_type="text/html; charset=utf-8", cookie=True)
+                return self.reply(fam_gestures.inject_script(relay.inject_html((UI / "index.html").read_bytes())), content_type="text/html; charset=utf-8", cookie=True)
             static = {"/icon.png": (UI / "icon.png", "image/png"),
-                      "/app.js": (UI / "app.js", "text/javascript; charset=utf-8"),
-                      "/derived-results.js": (UI / "derived-results.js", "text/javascript; charset=utf-8"),
-                      "/external-references.js": (UI / "external-references.js", "text/javascript; charset=utf-8"),
-                      "/anchors.js": (UI / "anchors.js", "text/javascript; charset=utf-8"),
-                      "/copilot-context.js": (UI / "copilot-context.js", "text/javascript; charset=utf-8"),
+                      **{f"/{name}.js": (UI / f"{name}.js", "text/javascript; charset=utf-8") for name in
+                         ("app", "look", "documents", "jobs", "derived-results", "external-references", "anchors", "copilot-context")},
                       "/style.css": (UI / "style.css", "text/css; charset=utf-8"),
                       "/hoard-theme.css": (Path(__file__).parent / "hoard_link/ui/hoard-theme.css", "text/css; charset=utf-8")}
             if path in static:
@@ -139,6 +142,8 @@ def make_server(store, token, port=0):
             identity = self.authorized()
             if not identity:
                 return self.reply({"ok": False, "error": "authentication required"}, 401)
+            if path.startswith(fam_gestures.HUB_PATH + "/"):
+                return self.ask_hub("GET")
             if path in materials.PATHS:
                 status, body, file = materials.answer(provider, path, urlsplit(self.path).query)
                 return materials.send(self, *file) if file else self.reply(body, status)
@@ -161,6 +166,47 @@ def make_server(store, token, port=0):
             if path == "/api/status":
                 return self.reply({"ok": True, "root": str(store.root), "version": __version__, **store.dispatch("atlas_projects", caller="ui")})
             return self.reply({"ok": False, "error": "not found"}, 404)
+
+        def ask_hub(self, method):
+            """The few routes of the Hub that the gestures use, asked with this app's own token."""
+            asked = self.path[len(fam_gestures.HUB_PATH):]
+            path = urlsplit(asked).path
+            allowed = fam_gestures.POST_ALLOWED if method == "POST" else fam_gestures.GET_ALLOWED
+            if not allowed.fullmatch(path) or ".." in path:
+                return self.refuse_post(404) if method == "POST" else self.reply({"ok": False, "error": "not found"}, 404)
+            headers = {name: self.headers[name] for name in ("Range", "If-None-Match", "Accept-Language") if self.headers.get(name)}
+            body = None
+            if method == "POST":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    length = -1
+                if not 0 <= length <= fam_gestures.MAX_BODY:
+                    return self.refuse_post(413)
+                body = self.rfile.read(length)
+                headers["Content-Type"] = self.headers.get("Content-Type") or "application/json"
+            slow = path.endswith("/open") or path == "/api/search"
+            status, got, answer = fam_gestures.ask_hub(method, asked, body=body, headers=headers, timeout=90.0 if slow else 30.0)
+            if answer is None:
+                return self.reply({"ok": False, "reason": "hub_unavailable"}, 503)
+            with answer:
+                got = {name.lower(): value for name, value in got.items()}
+                self.send_response(status)
+                for name in ("content-type", "content-length", "content-range", "accept-ranges", "content-disposition", "etag", "last-modified"):
+                    if got.get(name):
+                        self.send_header(name, got[name])
+                self.send_header("Cache-Control", got.get("cache-control", "no-store"))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                if not got.get("content-length"):
+                    self.close_connection = True
+                    self.send_header("Connection", "close")
+                self.end_headers()
+                try:
+                    while piece := answer.read(256 * 1024):
+                        self.wfile.write(piece)
+                except OSError:
+                    self.close_connection = True
+            return None
 
         def proposal_answer(self, work):
             try:
@@ -192,6 +238,8 @@ def make_server(store, token, port=0):
                 status, body = family_links.answer_post(payload)
                 return self.reply(body, status)
             path = urlsplit(self.path).path
+            if path.startswith(fam_gestures.HUB_PATH + "/"):
+                return self.ask_hub("POST")
             if path == fam_proposals.PATH or path.startswith(fam_proposals.PATH + "/"):
                 try:
                     length = int(self.headers.get("Content-Length", "0"))

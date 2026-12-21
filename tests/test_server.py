@@ -148,7 +148,7 @@ def test_browser_session_uses_same_origin_and_cannot_choose_another_caller(app):
     base, store = app
     code, html, headers = http(base, "/")
     cookie = headers["Set-Cookie"].split(";", 1)[0]
-    assert code == 200 and b"Atlas's Hoard" in html
+    assert code == 200 and b"<title>Atlas</title>" in html
     assert "HttpOnly" in headers["Set-Cookie"] and "SameSite=Strict" in headers["Set-Cookie"]
     body = {"name": "atlas_project_create", "caller": "outsider", "arguments": {"name": "Synthetic", "owner": "writer"}}
     assert http(base, "/api/agent/call", body, {"Cookie": cookie})[0] == 200

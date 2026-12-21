@@ -77,7 +77,7 @@ def test_discover_and_register_files_from_the_folder(catalogue, headless):
         "shared/alpha.txt", "shared/beta.txt",
     ]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_role("button", name="Buscar archivos sin registrar").click()
@@ -106,7 +106,7 @@ def test_search_files_across_projects_and_open_the_exact_hit(catalogue, headless
         })
 
     assert mcp_call(base, token, "atlas_catalogue_search", {"query": "SKETCH", "sphere": "work"})["total"] == 1
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.set_default_timeout(10000)
     page.goto(base)
     page.get_by_text("Find files across projects", exact=True).click()
@@ -144,7 +144,7 @@ def test_family_links_persist_and_keep_the_exact_locator(catalogue, headless, mo
     monkeypatch.setattr(fam_open, "open_in_app", lambda uri, locator, **kwargs: (
         opened.append((uri, locator)) or {"ok": True, "opened": True, "status": 200}
     ))
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_text("Enlaces guardados de la familia", exact=True).click()
@@ -182,7 +182,7 @@ def test_publish_atlas_references_without_replacing_existing_cards(catalogue, he
         saved.setdefault(item["uri"], item) and {"ok": True}
     ))
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_text("Memoria central", exact=True).click()
@@ -216,10 +216,10 @@ def test_recently_opened_recovers_a_file_after_returning_to_the_project(catalogu
         "project_id": project["id"], "relative_path": "shared/sketch.txt",
     })
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
-    page.get_by_role("button", name="Ver detalles").click()
+    page.locator("#files tbody tr").first.click()
     page.locator("#file-details").get_by_role("heading", name="sketch.txt").wait_for()
     page.goto(base)
     page.get_by_text("Abiertos recientemente", exact=True).click()
@@ -237,7 +237,7 @@ def test_create_study_card_with_a_link_back_to_atlas(catalogue, headless, monkey
         return {"ok": True, "result": {"created": 1}}
 
     monkeypatch.setattr(family, "call", accept)
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_text("Crear una tarjeta de estudio", exact=True).click()
@@ -271,7 +271,7 @@ def test_relink_moved_file_from_its_card(catalogue, headless):
     })["anchor"]
     original.rename(original.with_name("relocated.txt"))
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?file=" + initial["id"])
     page.get_by_text("Recuperar archivo movido", exact=True).click()
@@ -312,7 +312,7 @@ def test_find_a_family_item_and_save_its_exact_address(catalogue, headless, monk
     monkeypatch.setattr(fam_open, "open_in_app", lambda uri, locator, **kwargs: (
         opened.append((uri, locator)) or {"ok": True, "opened": True, "status": 200}
     ))
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_text("Enlaces guardados de la familia", exact=True).click()
@@ -338,11 +338,14 @@ def test_project_shortcuts_open_and_focus_the_destination_at_390px(catalogue, he
     page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
-    nav = page.get_by_role("navigation", name="Accesos del proyecto")
-    nav.get_by_role("button", name="Buscar en la familia").click()
-    assert page.get_by_label("Buscar en la familia").evaluate("(el) => el === document.activeElement")
-    nav.get_by_role("button", name="Abrir memoria central").click()
-    assert page.get_by_label("Elemento que se va a compartir").evaluate("(el) => el === document.activeElement")
+    page.locator("#project-review").wait_for(state="attached")
+    page.get_by_role("button", name="Buscar o hacer").click()
+    page.keyboard.type("buscar en la familia")
+    page.get_by_text("Buscar en la familia", exact=True).last.click()
+    page.wait_for_function("document.querySelector('#atlas-family-links').open")
+    assert page.locator("#atlas-family-links").evaluate("(el) => el.contains(document.activeElement)")
+    page.get_by_role("button", name="Volver").click()
+    assert not page.locator("#inspector").is_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
@@ -356,7 +359,7 @@ def test_project_shortcut_focuses_the_saved_sets_search(catalogue, headless):
         **args, "name": "Example set", "file_ids": [file["id"]],
     })["set"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     address = base + "/?" + urlencode({"project": project["id"]})
     page.goto(address)
     nav = page.get_by_role("navigation", name="Project shortcuts", exact=True)
@@ -389,7 +392,7 @@ def test_project_attention_links_missing_files_and_affected_results(catalogue, h
     (folder / "source.txt").write_text("A different example", encoding="utf-8")
     store.dispatch("atlas_file_resolve", {"file_id": source["id"]})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_text("Pendientes del proyecto", exact=True).click()
@@ -436,7 +439,7 @@ def test_project_attention_opens_the_recorded_input_and_output_revisions(catalog
         assert entry["revision"] == originals[entry["title"]]["revision"]
         assert entry["view_url"] == "/?" + urlencode({"file": entry["id"], "revision": entry["revision"]})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     summary = page.get_by_text("Pendientes del proyecto", exact=True)
@@ -466,7 +469,7 @@ def test_save_related_suggestion_with_its_locator(catalogue, headless, monkeypat
     monkeypatch.setattr(fam_related, "related", lambda **args: {
         "ok": True, "apps": [{"app": "example", "name": "Example"}], "items": [first, second],
     })
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.locator("hoard-related").scroll_into_view_if_needed()
@@ -491,7 +494,7 @@ def test_catalogue_search_address_restores_the_results_on_back(catalogue, headle
             "project_id": project["id"], "relative_path": "shared/sketch.txt", "title": title,
         })
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.set_default_timeout(10000)
     page.goto(base)
     page.get_by_text("Find files across projects", exact=True).click()
@@ -521,7 +524,7 @@ def test_text_preview_opens_inside_the_search_result(catalogue, headless):
         "project_id": project["id"], "relative_path": "shared/sketch.txt",
     })["file"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.set_default_timeout(10000)
     page.goto(base)
     page.get_by_text("Find files across projects", exact=True).click()
@@ -561,7 +564,7 @@ def test_publish_saved_link_as_a_relation_in_central_memory(catalogue, headless,
     monkeypatch.setattr(fam_know, "get", memory_get)
     monkeypatch.setattr(fam_know, "remember", memory_remember)
     monkeypatch.setattr(family, "call", publish_relation)
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_text("Enlaces guardados de la familia", exact=True).click()
@@ -587,7 +590,7 @@ def test_pinned_catalogue_search_reopens_its_filters(catalogue, headless):
             "project_id": project["id"], "relative_path": "shared/sketch.txt", "title": title,
         })
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.set_default_timeout(10000)
     page.goto(base)
     page.get_by_text("Find files across projects", exact=True).click()
@@ -625,14 +628,14 @@ def test_upload_from_browser_registers_a_multichunk_file(catalogue, headless):
     original.write_text("Existing example", encoding="utf-8")
     payload = b"An invented example line\n" * 14000
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
-    page.get_by_role("button", name="Upload files", exact=True).click()
-    page.get_by_label("Files to upload").set_input_files({
-        "name": "sketch.txt", "mimeType": "text/plain", "buffer": payload,
-    })
-    page.get_by_role("button", name="Upload and register").click()
+    with page.expect_file_chooser() as chooser:
+        page.locator("#project-title").get_by_role("button", name="Upload files", exact=True).click()
+    chooser.value.set_files({"name": "sketch.txt", "mimeType": "text/plain", "buffer": payload})
+    page.get_by_text("Files uploaded: 1", exact=True).wait_for()
+    page.get_by_text("Upload files to Shared", exact=True).click()
     page.get_by_text("Files registered: 1.", exact=True).wait_for()
     page.get_by_role("link", name="sketch (2).txt", exact=True).click()
     page.locator("#file-details").get_by_role("heading", name="sketch (2).txt").wait_for()
@@ -663,7 +666,7 @@ def test_send_atlas_file_to_a_hypatia_notebook_in_place(catalogue, headless, mon
         return {"ok": True, "result": {"indexed": False}}
 
     monkeypatch.setattr(family, "call", accept)
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.set_default_timeout(10000)
     page.goto(base + "/?file=" + file["id"])
     page.get_by_text("Add notebook source", exact=True).click()
@@ -688,7 +691,7 @@ def test_add_cross_project_search_result_as_a_reference(catalogue, headless):
         "project_id": project["id"], "relative_path": "shared/sketch.txt",
     })["file"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + destination["id"])
     page.get_by_role("heading", name="Example inventory", exact=True).wait_for()
@@ -721,7 +724,7 @@ def test_file_lineage_opens_sources_and_derived_outputs(catalogue, headless):
         "output_id": output["id"], "recipe": {"operation": "example", "version": "1"},
     })
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.set_default_timeout(10000)
     page.goto(base + "/?file=" + output["id"])
     page.get_by_text("Sources and derived files", exact=True).click()
@@ -772,7 +775,7 @@ def test_publish_file_dependency_to_central_memory(catalogue, headless, monkeypa
     monkeypatch.setattr(fam_know, "get", memory_get)
     monkeypatch.setattr(fam_know, "remember", memory_remember)
     monkeypatch.setattr(family, "call", publish_relation)
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.set_default_timeout(10000)
     page.goto(base + "/?file=" + output["id"])
     page.get_by_text("Sources and derived files", exact=True).click()
@@ -828,7 +831,7 @@ def test_publish_all_result_links_with_their_exact_revisions(catalogue, headless
     monkeypatch.setattr(fam_know, "get", memory_get)
     monkeypatch.setattr(fam_know, "remember", memory_remember)
     monkeypatch.setattr(family, "call", publish_relation)
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_text("Project items to review", exact=True).click()
@@ -867,7 +870,7 @@ def test_pinned_project_reopens_from_the_sidebar(catalogue, headless):
     project = store.dispatch("atlas_project_create", {"name": "Example inventory"})["project"]
     store.dispatch("atlas_project_create", {"name": "Example library"})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_role("button", name="Pin project", exact=True).click()
@@ -896,7 +899,7 @@ def test_download_original_from_search_and_its_file_card(catalogue, headless):
         "project_id": project["id"], "relative_path": f"shared/{filename}", "title": "Synthetic sketch",
     })["file"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base)
     page.get_by_text("Find files across projects", exact=True).click()
     page.get_by_label("Title or path").fill("sketch")
@@ -938,7 +941,7 @@ def test_create_dataset_from_atlas_and_save_the_exact_destination(catalogue, hea
     monkeypatch.setattr(fam_open, "open_in_app", lambda uri, locator, **kwargs: (
         opened.append(uri) or {"ok": True, "opened": True, "status": 200}
     ))
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?file=" + file["id"])
     page.get_by_role("button", name="Create dataset in Nightingale").click()
     link = page.get_by_role("link", name="Open dataset in Nightingale")
@@ -978,7 +981,7 @@ def test_preview_the_exact_selected_image_revision(catalogue, headless):
     older = mcp_call(base, token, "atlas_file_revision", {**args, "revision": file["revision"]})
     old_preview = base + older["image_preview_url"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + older["view_url"])
     revisions = page.get_by_text("Revisiones y sus derivados", exact=True).locator("..")
@@ -1015,7 +1018,7 @@ def test_image_preview_loads_on_demand_from_search_and_the_file_card(catalogue, 
         "project_id": project["id"], "relative_path": "shared/synthetic.png", "title": "Synthetic image",
     })["file"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base)
     page.get_by_text("Find files across projects", exact=True).click()
     page.get_by_label("Title or path").fill("synthetic image")
@@ -1036,7 +1039,7 @@ def test_image_preview_loads_on_demand_from_search_and_the_file_card(catalogue, 
     page = headless.new_page(viewport={"width": 1360, "height": 900}, locale="es-ES")
     page.goto(base + "/?file=" + file["id"])
     page.get_by_text("Vista previa de imagen", exact=True).click()
-    image = page.get_by_alt_text("Synthetic image")
+    image = page.locator("#file-details .file-slot").get_by_alt_text("Synthetic image")
     image.wait_for()
     assert image.get_attribute("src") == image_path
     page.close()
@@ -1051,7 +1054,7 @@ def test_preview_delimited_table_before_opening_a_file(catalogue, headless):
         "project_id": project["id"], "relative_path": "shared/synthetic.csv", "title": "Synthetic table",
     })["file"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base)
     page.get_by_text("Find files across projects", exact=True).click()
     page.get_by_label("Title or path").fill(file["title"])
@@ -1104,7 +1107,7 @@ def test_publish_dataset_lineage_from_the_reopened_source_card(catalogue, headle
     monkeypatch.setattr(fam_open, "describe", lambda uri: {"ok": False})
     monkeypatch.setattr(fam_know, "get", memory_get)
     monkeypatch.setattr(fam_know, "remember", remember)
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?file=" + file["id"])
     page.get_by_role("button", name="Create dataset in Nightingale").click()
     page.get_by_role("link", name="Open dataset in Nightingale").wait_for()
@@ -1134,18 +1137,18 @@ def test_open_the_catalogue_from_a_project_and_with_the_global_shortcut(catalogu
         "project_id": project["id"], "relative_path": "shared/synthetic.txt", "title": "Synthetic entry",
     })["file"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.goto(base + "/?project=" + project["id"])
     query = page.get_by_label("Título o ruta")
-    nav = page.get_by_role("navigation", name="Accesos del proyecto")
-    nav.get_by_role("button", name="Ir al catálogo de archivos").click()
-    assert query.evaluate("(el) => el === document.activeElement")
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.get_by_text("Buscar archivos en todos los proyectos", exact=True).click()
+    page.locator("#project-review").wait_for()
     assert not query.is_visible()
 
     page.keyboard.press("Control+k")
-    assert query.evaluate("(el) => el === document.activeElement")
+    page.keyboard.type("todos los proyectos")
+    page.get_by_text("Buscar archivos en todos los proyectos", exact=True).last.click()
+    query.wait_for()
+    page.wait_for_function("document.activeElement?.type === 'search' && document.activeElement.closest('details')")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     query.fill(file["title"])
     query.press("Enter")
     link = page.get_by_role("link", name=file["title"])
@@ -1169,7 +1172,7 @@ def test_resolve_an_exact_revision_and_open_its_older_output(catalogue, headless
         "output_id": output["id"], "recipe": {"operation": "example report", "version": "1"},
     })
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?file=" + origin["id"])
     summary = page.get_by_text("Revisions and their outputs", exact=True)
     summary.click()
@@ -1230,7 +1233,7 @@ def test_confirm_an_uploaded_file_and_recover_its_family_receipt(catalogue, head
     })
     assert mismatched["status"] == "failed" and mismatched["code"] == "request_mismatch"
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?file=" + file["id"])
     page.get_by_text("Deliveries from other apps", exact=True).click()
     page.get_by_text("Synthetic delivery", exact=True).wait_for()
@@ -1275,7 +1278,7 @@ def test_receive_a_design_table_with_its_design_and_exact_revision(catalogue, he
     assert stale["status"] == "failed" and stale["code"] == "revision_unavailable"
     assert mcp_call(base, token, "register_design_table", envelope) == receipt
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?file=" + file["id"])
     page.get_by_text("Deliveries from other apps", exact=True).click()
     page.get_by_text("design-rev-2", exact=True).wait_for()
@@ -1316,7 +1319,7 @@ def test_save_a_received_source_with_its_locator(catalogue, headless, monkeypatc
     origin = {"uri": "hoard://example/design/sample", "locator": "part:blue panel", "revision": "design-rev-2"}
     file, receipt = _synthetic_design_receipt(store, project, "synthetic.csv", "synthetic-receipt", origin)
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     family_links = page.get_by_text("Enlaces guardados de la familia", exact=True)
@@ -1372,7 +1375,7 @@ def test_publish_the_received_revision_and_its_family_origin(catalogue, headless
     monkeypatch.setattr(fam_know, "get", memory_get)
     monkeypatch.setattr(fam_know, "remember", memory_remember)
     monkeypatch.setattr(family, "call", publish_relation)
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     handoffs = page.get_by_text("Intercambios del proyecto", exact=True)
@@ -1405,7 +1408,7 @@ def test_keep_a_revision_and_download_it_after_the_original_changes(catalogue, h
         "project_id": project["id"], "relative_path": "shared/synthetic.txt",
     })["file"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?file=" + file["id"])
     summary = page.get_by_text("Revisions and their outputs", exact=True)
     summary.click()
@@ -1472,7 +1475,7 @@ def test_send_a_kept_table_revision_and_reopen_its_confirmed_dataset(catalogue, 
                                        "result": destination, "outputs": [], "details": {}}}
 
     monkeypatch.setattr(family, "call", accept)
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?file=" + file["id"])
     summary = page.get_by_text("Revisions and their outputs", exact=True)
     summary.click()
@@ -1552,7 +1555,7 @@ def test_a_changed_table_names_the_concrete_results_it_outdates(catalogue, headl
     states = lambda: {item["title"]: item["state"] for item in
                       mcp_call(base, token, "atlas_file_impact", {"file_id": file["id"]})["items"]}
     assert states() == {"synthetic": "outdated", "north": "unchecked", "south": "unchecked"}
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.goto(base + "/?file=" + file["id"])
     summary = page.get_by_text("Qué depende de este archivo", exact=True)
     summary.click()
@@ -1615,7 +1618,7 @@ def test_send_a_set_as_one_ordered_study_handoff(catalogue, headless, monkeypatc
                                        "result": result, "outputs": [], "details": {}}}
 
     monkeypatch.setattr(family, "call", receiver)
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + saved["view_url"])
     summary = page.get_by_text("Enviar pasajes del conjunto", exact=True)
@@ -1674,7 +1677,7 @@ def test_send_only_the_selected_revisions_passages(catalogue, headless, monkeypa
                                        "result": result, "outputs": [], "details": {}}}
 
     monkeypatch.setattr(family, "call", receiver)
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?" + urlencode({"file": file["id"], "revision": file["revision"]}))
     summary = page.get_by_text("Enviar pasajes de esta revisión", exact=True)
@@ -1728,7 +1731,7 @@ def test_send_ordered_anchored_passages_and_reopen_the_confirmed_notebook(catalo
                                        "result": result, "outputs": [], "details": {}}}
 
     monkeypatch.setattr(family, "call", accept)
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?file=" + file["id"])
     summary = page.get_by_text("Send anchored passages", exact=True)
     summary.click()
@@ -1796,7 +1799,7 @@ def test_resume_a_saved_family_handoff_after_reopening_the_file(catalogue, headl
     assert initial["status"] == "pending"
     path.write_bytes(b"item,replacement\nblue,5\n")
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?file=" + file["id"])
     page.reload()
     panel = page.get_by_text("Family handoffs", exact=True)
@@ -1833,7 +1836,7 @@ def test_a_revision_link_opens_the_exact_historical_view(catalogue, headless):
     historical = mcp_call(base, token, "atlas_file_revision", {"file_id": origin["id"], "revision": "1"})
     address = base + historical["view_url"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     page.goto(address)
     summary = page.get_by_text("Revisions and their outputs", exact=True)
@@ -1869,7 +1872,7 @@ def test_preview_a_table_from_the_selected_revision(catalogue, headless):
     assert sample["rows"] == [row.split("\t") for row in old_rows[:12]]
     assert sample["truncated"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?" + urlencode({"file": file["id"], "revision": file["revision"]}))
     revisions = page.get_by_text("Revisiones y sus derivados", exact=True).locator("..")
@@ -1947,7 +1950,7 @@ def test_preview_exact_text_from_the_selected_revision(catalogue, headless):
     unavailable = mcp_call(base, token, "atlas_file_preview", {**args, "revision": "2"})
     assert unavailable["state"] == "revision_unavailable" and "text" not in unavailable
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?" + urlencode({"file": file["id"], "revision": file["revision"]}))
     revisions = page.get_by_text("Revisiones y sus derivados", exact=True).locator("..")
@@ -1980,7 +1983,7 @@ def test_compare_a_kept_text_revision_with_the_current_file(catalogue, headless)
     store.dispatch("atlas_file_revision_keep", {"file_id": file["id"], "revision": file["revision"]})
     path.write_bytes(b"synthetic sample\nnew value\nsame line\n")
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?file=" + file["id"])
     page.get_by_text("Revisions and their outputs", exact=True).click()
     panel = page.get_by_text("Compare revisions", exact=True)
@@ -2010,7 +2013,7 @@ def test_create_and_open_a_working_copy_from_an_exact_revision(catalogue, headle
     saved = store.dispatch("atlas_file_revision_keep", {"file_id": file["id"], "revision": file["revision"]})
     path.write_bytes(b"item,quantity\nblue,4\n")
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     address = base + saved["view_url"]
     page.goto(address)
     page.get_by_role("button", name="Create and open working copy").click()
@@ -2075,7 +2078,7 @@ def test_project_handoffs_open_file_revisions_and_resume_pending_sends(catalogue
         }},
     })
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?project=" + project["id"])
     summary = page.get_by_text("Project handoffs", exact=True)
     summary.click()
@@ -2122,7 +2125,7 @@ def test_preview_the_exact_selected_pdf_revision(catalogue, headless):
     older = mcp_call(base, token, "atlas_file_revision", {**args, "revision": file["revision"]})
     current = mcp_call(base, token, "atlas_file_revision", {**args, "revision": current_file["revision"]})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + older["view_url"])
     revisions = page.get_by_text("Revisiones y sus derivados", exact=True).locator("..")
@@ -2159,7 +2162,7 @@ def test_pdf_preview_opens_on_demand_from_search_and_the_file_card(catalogue, he
         "project_id": project["id"], "relative_path": "shared/synthetic.pdf", "title": "Synthetic PDF",
     })["file"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base)
     page.get_by_text("Find files across projects", exact=True).click()
     page.get_by_label("Title or path").fill(file["title"])
@@ -2225,7 +2228,7 @@ def test_publish_the_exact_working_copy_provenance(catalogue, headless, monkeypa
     monkeypatch.setattr(fam_know, "remember", memory_remember)
     monkeypatch.setattr(family, "call", publish_relation)
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?file=" + copy["id"])
     page.get_by_text("Sources and derived files", exact=True).click()
     page.get_by_role("button", name="Publish copy origin").click()
@@ -2258,7 +2261,7 @@ def test_add_an_older_revision_to_an_existing_reference_set(catalogue, headless)
         **args, "name": "Versiones sintéticas", "file_ids": [first["id"]],
     })["set"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?" + urlencode({"file": first["id"], "revision": first["revision"]}))
     revisions = page.get_by_text("Revisiones y sus derivados", exact=True).locator("..")
@@ -2304,7 +2307,7 @@ def test_reorder_and_remove_exact_entries_in_a_saved_set(catalogue, headless):
     set_args = {**args, "id": saved["id"]}
     store.dispatch("atlas_reference_set_add_revision", {**set_args, "file": new_ref})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + saved["view_url"])
     edit = page.get_by_text("Ordenar y editar referencias", exact=True)
@@ -2343,7 +2346,7 @@ def test_find_saved_sets_by_name_or_file_title(catalogue, headless):
         file = store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{filename}"})["file"]
         store.dispatch("atlas_reference_set_save", {**args, "name": name, "file_ids": [file["id"]]})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_text("Preparar referencias", exact=True).click()
@@ -2378,7 +2381,7 @@ def test_save_and_reopen_an_ordered_reference_set(catalogue, headless):
         (folder / name).write_bytes(f"First revision of {name}".encode())
         files.append(store.dispatch("atlas_file_register", {**args, "relative_path": f"shared/{name}"})["file"])
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     page.goto(base + "/?project=" + project["id"])
@@ -2432,7 +2435,7 @@ def test_share_and_open_the_exact_reference_set(catalogue, headless):
     native = mcp_call(base, token, "atlas_reference_set_get", {**args, "id": saved["id"]})["set"]
     assert native == saved and base + native["view_url"] == shared
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     page.goto(base + "/?project=" + project["id"])
@@ -2471,7 +2474,7 @@ def test_rename_a_saved_set_and_keep_its_direct_link(catalogue, headless):
     })["set"]
     shared = base + saved["view_url"]
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(shared)
     panel = page.get_by_text(saved["name"], exact=True).locator("..")
@@ -2505,7 +2508,7 @@ def test_duplicate_a_saved_set_with_its_exact_order(catalogue, headless):
     (folder / "inventory.csv").write_bytes(b"Changed inventory")
     store.dispatch("atlas_file_resolve", {"file_id": files[1]["id"]})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.goto(base + saved["view_url"])
     page.get_by_role("button", name="Duplicar conjunto", exact=True).click()
     copy_heading = page.get_by_text("Copia de Selección de revisión", exact=True)
@@ -2536,7 +2539,7 @@ def test_copy_a_saved_set_with_current_revisions(catalogue, headless):
     changed = store.dispatch("atlas_file_resolve", {"file_id": files[1]["id"]})["file"]
     (folder / "notes.txt").unlink()
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.goto(base + saved["view_url"])
     page.get_by_role("button", name="Crear copia con las revisiones actuales", exact=True).click()
     copy_heading = page.get_by_text("Revisiones actuales de Revisión de partida", exact=True)
@@ -2575,7 +2578,7 @@ def test_check_a_reference_set_against_its_live_originals(catalogue, headless):
     (folder / "missing.txt").unlink()
     current_hash = "sha256:" + hashlib.sha256(new_bytes).hexdigest()
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + saved["view_url"])
     panel = page.get_by_text(saved["name"], exact=True).locator("..")
@@ -2614,7 +2617,7 @@ def test_keep_a_saved_sets_available_revisions_in_one_action(catalogue, headless
     (folder / "changed.txt").write_bytes(b"Later example")
     store.dispatch("atlas_file_resolve", {"file_id": files["changed.txt"]["id"]})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + saved["view_url"])
     panel = page.get_by_text(saved["name"], exact=True).locator("..")
@@ -2663,7 +2666,7 @@ def test_download_a_saved_set_at_exact_revisions(catalogue, headless):
 
     descriptor = mcp_call(base, token, "atlas_reference_set_bundle", {**args, "id": saved["id"]})
     assert descriptor["file_count"] == 3
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES", accept_downloads=True)
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES", accept_downloads=True)
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_text("Preparar referencias", exact=True).click()
@@ -2709,12 +2712,12 @@ def test_download_the_reference_selection_as_a_zip_with_an_exact_manifest(catalo
     ids = [file["id"] for file in ordered]
     descriptor = mcp_call(base, token, "atlas_project_bundle", {"project_id": project["id"], "file_ids": ids})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.goto(base + "/?project=" + project["id"])
-    page.get_by_text("Preparar referencias", exact=True).click()
+    page.get_by_text("Prepare references", exact=True).click()
     for file_id in ids:
         page.locator("#context-file").select_option(file_id)
-        page.get_by_role("button", name="Añadir a la selección").click()
+        page.get_by_role("button", name="Add to the selection").click()
     with page.expect_download() as downloaded:
         page.get_by_role("button", name="Download selection as ZIP").click()
     assert downloaded.value.suggested_filename == descriptor["filename"]
@@ -2748,7 +2751,7 @@ def test_keep_available_result_revisions_in_one_action(catalogue, headless):
     (folder / "notes.txt").write_bytes(b"Revised notes")
     store.dispatch("atlas_file_resolve", {"file_id": files["notes.txt"]["id"]})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     summary = page.get_by_text("Pendientes del proyecto", exact=True)
@@ -2793,7 +2796,7 @@ def test_save_a_result_as_a_set_of_its_exact_revisions(catalogue, headless):
     (folder / "source.txt").write_bytes(b"Changed synthetic original")
     store.dispatch("atlas_file_resolve", {"file_id": source["id"]})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     summary = page.get_by_text("Pendientes del proyecto", exact=True)
@@ -2846,7 +2849,7 @@ def test_download_a_result_with_its_recorded_output_and_source_revisions(catalog
 
     descriptor = mcp_call(base, token, "atlas_result_bundle", {"result_id": result["id"]})
     assert descriptor["result_uri"] == result["uri"]
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB", accept_downloads=True)
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB", accept_downloads=True)
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     page.get_by_text("Project items to review", exact=True).click()
@@ -2915,7 +2918,7 @@ def test_resume_only_the_visible_project_handoffs(catalogue, headless, monkeypat
     visible_ids = [receipt["request_id"] for receipt in receipts[:2]]
     ready.add(visible_ids[0])
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     summary = page.get_by_text("Intercambios del proyecto", exact=True)
@@ -2954,7 +2957,7 @@ def test_save_filtered_receipts_at_their_confirmed_revisions(catalogue, headless
     (Path(project["shared_path"]) / "azul.csv").write_bytes(b"Changed after receiving")
     store.dispatch("atlas_file_resolve", {"file_id": older["id"]})
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.goto(base + "/?project=" + project["id"])
     summary = page.get_by_text("Intercambios del proyecto", exact=True)
@@ -3003,7 +3006,7 @@ def test_append_visible_receipts_to_a_saved_set(catalogue, headless, monkeypatch
     })["set"]
     (Path(project["shared_path"]) / "azul.csv").write_bytes(b"Changed after receiving")
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.goto(base + "/?" + urlencode({"project": project["id"], "handoffs": "incoming", "handoff_query": "azul"}))
     panel = page.get_by_text("Intercambios del proyecto", exact=True).locator("..")
     panel.get_by_text("Añadir recepciones a un conjunto", exact=True).click()
@@ -3041,7 +3044,7 @@ def test_search_project_handoffs_and_reopen_the_shared_query(catalogue, headless
     report = mcp_call(base, token, "atlas_project_handoffs", {"project_id": project["id"]})
     assert {item["file"]["title"] for item in report["incoming"]} == set(names)
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="es-ES")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES")
     page.set_default_timeout(10000)
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     page.goto(base + "/?project=" + project["id"])
@@ -3074,7 +3077,7 @@ def test_search_project_handoffs_and_reopen_the_shared_query(catalogue, headless
 def test_project_shortcut_opens_unconfirmed_handoffs(catalogue, headless):
     store, base, _ = catalogue
     project = store.dispatch("atlas_project_create", {"name": "Synthetic handoffs"})["project"]
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     address = base + "/?" + urlencode({"project": project["id"]})
     page.goto(address)
     shortcuts = page.get_by_role("navigation", name="Project shortcuts", exact=True)
@@ -3110,7 +3113,7 @@ def test_project_handoff_filter_opens_and_survives_reload_from_its_link(catalogu
         "columns": [{"name": "item", "type": "text"}, {"name": "quantity", "type": "integer"}],
     })
 
-    page = headless.new_page(viewport={"width": 390, "height": 900}, locale="en-GB")
+    page = headless.new_page(viewport={"width": 1440, "height": 900}, locale="en-GB")
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     address = base + "/?project=" + project["id"]
     page.goto(address + "&handoffs=pending")

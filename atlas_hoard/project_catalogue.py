@@ -162,6 +162,7 @@ class _Catalogue(FileHandoffs, FileText, OutgoingDeliveries, Playbooks, ProjectB
             "atlas_material_save": self.material_save,
             "atlas_file_text": self.file_text,
             "atlas_file_write": self.file_write,
+            "atlas_table_edit": self.table_edit,
             "atlas_file_revision_keep": self.file_revision_keep,
             "atlas_file_revision_compare": self.file_revision_compare,
             "atlas_file_revision_copy": self.file_revision_copy,

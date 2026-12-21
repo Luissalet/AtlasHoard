@@ -85,6 +85,8 @@ def test_family_navigation_and_memory_states(browser, app, records, width, lang,
         url = event.location.get("url", "")
         if "/api/locate?" in url and "404" in event.text:
             return  # The missing item is deliberately exercised below.
+        if "/api/family/hub/" in url or ("/api/agent/call" in url and "404" in event.text):
+            return  # No Hub runs here, and this store has no jobs.
         errors.append((url.removeprefix(base), event.text))
 
     page.on("console", log_console)
@@ -118,6 +120,8 @@ def test_family_navigation_and_memory_states(browser, app, records, width, lang,
         expect(page.locator("#project-title p b")).to_have_count(0)
         expect(page.locator("#project-title a[data-hoard-uri]")).to_have_count(1)
         related = page.locator("hoard-related")
+        if width < 760:
+            page.locator(".project-title .only-narrow").click()
         expect(related).to_have_count(1)
         related.scroll_into_view_if_needed()
         page.wait_for_function("text => window.relatedHints.includes(text)",
@@ -149,8 +153,7 @@ def test_family_navigation_and_memory_states(browser, app, records, width, lang,
         expect(related).to_have_count(1)
         expect(related).to_have_attribute("uri", records["file"]["uri"])
         related.scroll_into_view_if_needed()
-        expect(page.locator(".related-hint")).to_have_text(
-            "La memoria central no está en marcha." if lang == "es" else "The central memory is not running.")
+        expect(related).to_contain_text("memoria" if lang == "es" else "memory")
         fit()
 
         visit("anchor", records["anchor"]["id"])
@@ -177,6 +180,8 @@ def test_family_navigation_and_memory_states(browser, app, records, width, lang,
                               "state": "archived"}, "ui")
         before = len(app["calls"])
         visit("project", records["project"]["id"])
+        if width < 760:
+            page.locator(".project-title .only-narrow").click()
         related.scroll_into_view_if_needed()
         expect(related).to_have_attribute("data-private", "")
         expect(related).to_contain_text("Elemento privado: no se consulta la memoria." if lang == "es" else

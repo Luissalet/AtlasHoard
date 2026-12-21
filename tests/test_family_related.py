@@ -169,22 +169,14 @@ def test_the_project_view_mounts_the_element_once_with_the_title():
     if not node:
         pytest.skip("Node required to run the shipping JS")
     script = r'''
-const vm = require('node:vm'), fs = require('node:fs'), assert = require('node:assert/strict');
-class Element {
-  constructor(tag='div'){this.tag=tag;this.children=[];this.attributes={};this.dataset={};this.namespaceURI='svg';this.style={};}
-  append(...v){this.children.push(...v);} replaceChildren(...v){this.children=v;} setAttribute(k,v){this.attributes[k]=String(v);}
-  getAttribute(k){return this.attributes[k]??null;} removeAttribute(k){delete this.attributes[k];} addEventListener(){} focus(){} scrollIntoView(){}
-}
-const elements=new Map(), head=new Element('head');
-const document={head,querySelector:s=>{if(s.startsWith('script['))return head.children.find(c=>c.tag==='script')||null;if(!elements.has(s))elements.set(s,new Element());return elements.get(s);},
-  createElement:t=>new Element(t),createElementNS:(ns,t)=>new Element(t)};
+const vm = require('node:vm'), assert = require('node:assert/strict'), {boot} = require('./tests/fake_dom.cjs');
 const project={id:'p1',name:'Invernadero',goal:'Riego',sphere:'work',members:['writer'],owner:'writer',state:'active',path:'/d/p1',shared_path:'/d/p1/shared',hoard_paths:{writer:'/d/p1/hoards/writer'}};
-const context=vm.createContext({document,crypto:{randomUUID:()=>'x'},fetch:(path)=>Promise.resolve({ok:true,json:async()=>(path==='/api/status'?{ok:true,root:'/d',projects:[project]}:{ok:true,result:{project,files:[]}})})});
-for (const f of ['copilot-context.js','external-references.js','app.js']) vm.runInContext(fs.readFileSync('atlas_hoard/ui/'+f,'utf8'),context);
+const {context,q,document}=boot({crypto:{randomUUID:()=>'x'},fetch:(path)=>Promise.resolve({ok:true,json:async()=>(path==='/api/status'?{ok:true,root:'/d',projects:[project]}:{ok:true,result:{project,files:[]}})})});
+const head=document.head;
 const all=(e)=>[e,...(e.children||[]).filter(c=>c&&typeof c==='object').flatMap(all)];
 (async()=>{
   await new Promise(r=>setTimeout(r,50));
-  const main=elements.get('#main');
+  const main=q('#main');
   const found=all(main).filter(e=>e.tag==='hoard-related');
   assert.equal(found.length,1);
   assert.deepEqual(found[0].attributes,{lang:'es',limit:'6',uri:'hoard://atlas/project/p1','item-title':'Invernadero','private-label':'Elemento privado: no se consulta la memoria.'});

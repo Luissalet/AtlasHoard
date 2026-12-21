@@ -101,7 +101,7 @@ def test_the_page_links_main_once_and_leaves_the_identifiers_alone():
     js = (ROOT / "atlas_hoard" / "ui" / "app.js").read_text(encoding="utf-8")
     assert 'import("/api/family/uri-links.js")' in js and '.enhance(main)' in js
     assert js.count("familyLinks();") == 1 and js.index("familyLinks();") < js.rindex("refresh();")
-    assert js.count('facts.dataset.hoardLinks="off"') == 1  # the file card's identifiers and reference
+    assert js.count('facts.dataset.hoardLinks = "off"') == 1  # the file card's identifiers and reference
 
 
 @pytest.mark.parametrize("url", [

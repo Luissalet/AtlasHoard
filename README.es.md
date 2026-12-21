@@ -97,11 +97,15 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 
 ## Cómo arrancarlo
 
-Abre **Iniciar Atlas's Hoard.cmd**, o ejecuta:
+En Windows, abre **Iniciar Atlas's Hoard.cmd**, o ejecuta:
 
-```powershell
-python -m atlas_hoard
+```sh
+git clone https://github.com/Luissalet/AtlasHoard.git
+cd AtlasHoard
+python -m atlas_hoard   # http://127.0.0.1:5203
 ```
+
+En Linux y macOS, `python3` en lugar de `python`.
 
 El servidor local requiere Python 3.11 o posterior y funciona con la biblioteca estándar. La interfaz está en castellano y en inglés, según el idioma del navegador. El servidor escucha en la interfaz local de bucle invertido, en `http://127.0.0.1:5203` por defecto. Usa `--port PUERTO` para cambiar el puerto, `--data-dir RUTA` para elegir otro directorio de metadatos y `--no-browser` para arrancar sin abrir el navegador.
 

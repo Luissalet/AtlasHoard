@@ -97,11 +97,15 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 
 ## How to run it
 
-Open **Iniciar Atlas's Hoard.cmd**, or run:
+On Windows, open **Iniciar Atlas's Hoard.cmd**, or run:
 
-```powershell
-python -m atlas_hoard
+```sh
+git clone https://github.com/Luissalet/AtlasHoard.git
+cd AtlasHoard
+python -m atlas_hoard   # http://127.0.0.1:5203
 ```
+
+On Linux and macOS, use `python3` instead of `python`.
 
 The local server requires Python 3.11+ and runs on the standard library. The interface is in Spanish and in English, after the language of the browser. The server listens on loopback at `http://127.0.0.1:5203` by default. Use `--port PORT` to change the port, `--data-dir PATH` to choose another metadata directory, and `--no-browser` to start without opening a browser.
 

@@ -104,8 +104,25 @@ test('buildContext uses the project as case and lists files; no project means no
 });
 
 // ---- the shipping app.js against stubbed DOM and API ----
-const page = createRequire(import.meta.url)('./fake_dom.cjs');
+class Element {
+  constructor(tag = 'div') { this.tag = tag; this.children = []; this.attributes = {}; this.dataset = {}; this.namespaceURI = 'svg'; this.hidden = false; this.value = ''; this.textContent = ''; this.values = {}; }
+  append(...v) { this.children.push(...v); }
+  replaceChildren(...v) { this.children = v; }
+  setAttribute(k, v) { this.attributes[k] = v; }
+  getAttribute(k) { return this.attributes[k] ?? null; }
+  removeAttribute(k) { delete this.attributes[k]; }
+  addEventListener(type, listener) { (this.listeners ||= {})[type]=listener; }
+  fire(type) { return this.listeners?.[type]?.({preventDefault(){}}); }
+  contains(element) { return this===element||this.children.some(child=>child.contains?.(element)); }
+  focus() {}
+  setSelectionRange() {}
+}
 function boot({ projects, handler }) {
+  const elements = new Map();
+  const document = {
+    querySelector: s => { if (!elements.has(s)) elements.set(s, new Element()); return elements.get(s); },
+    createElement: t => new Element(t), createElementNS: (ns, t) => new Element(t),
+  };
   const window = new EventTarget();
   const calls = [];
   const fetch = async (path, options) => {
@@ -115,8 +132,11 @@ function boot({ projects, handler }) {
     return handler(body);
   };
   class FormData { constructor(form) { this.form = form; } [Symbol.iterator]() { return Object.entries(this.form.values)[Symbol.iterator](); } }
-  const { context, q } = page.boot({ window, fetch, FormData, CustomEvent, EventTarget, console, crypto:{randomUUID} });
-  return { window, calls, context, q };
+  const context = vm.createContext({ document, window, fetch, FormData, CustomEvent, EventTarget, setTimeout, clearTimeout, console, crypto:{randomUUID} });
+  vm.runInContext(fs.readFileSync('atlas_hoard/ui/copilot-context.js', 'utf8'), context);
+  vm.runInContext(fs.readFileSync('atlas_hoard/ui/external-references.js', 'utf8'), context);
+  vm.runInContext(fs.readFileSync('atlas_hoard/ui/app.js', 'utf8'), context);
+  return { elements, window, calls, context, q: s => document.querySelector(s) };
 }
 const project = { id: 'p1', name: 'Lanzamiento', sphere: 'work', owner: 'writer', goal: 'g', state: 'active', members: ['writer'], path: '/d/p1', shared_path: '/d/p1/shared', hoard_paths: { writer: '/d/p1/hoards/writer' } };
 const ok = result => ({ ok: true, json: async () => ({ ok: true, result }) });
@@ -129,7 +149,6 @@ test('file details reads one native identity and keeps another selection and reg
   let files=[a,b],resolve,reads=0;
   const app=boot({projects:[project],handler:body=>{
     if(body.name==='atlas_file_resolve'){assert.deepEqual(plain(body.arguments),{file_id:a.id});return new Promise(done=>{resolve=()=>{files=[{...a,revision:'sha256:new-a',size:9},b];done(ok({file:files[0]}));};});}
-    if(body.name!=='atlas_project')return ok({runs:[]});
     reads++;return ok({project,files});
   }});
   await tick();app.context.fixture={project,files};
@@ -138,14 +157,14 @@ test('file details reads one native identity and keeps another selection and reg
   let panel=walk(app.q('#main'),el=>el.id==='file-details');
   assert.equal(reads,1,'opening the sheet must not resolve or reread the original');
   assert.equal(vm.runInContext('fileDetails.file.uri',app.context),a.uri);
-  const pending=walk(panel,el=>el.tag==='button'&&el.textContent==='Volver a leer').fire('click');
+  const pending=walk(panel,el=>el.tag==='button'&&el.textContent==='Actualizar metadatos').fire('click');
   vm.runInContext('openFileDetails(fixture.files[1],fixture)',app.context);resolve();await pending;
   assert.equal(vm.runInContext('fileDetails.file.id',app.context),b.id);
   assert.equal(vm.runInContext('fileDetails.file.revision',app.context),b.revision);
   assert.equal(vm.runInContext('fileDetails.checked',app.context),false);
   assert.equal(vm.runInContext('fileDrafts.get(JSON.stringify([selected,area])).values.title',app.context),'Pending title ñ');
   panel=walk(app.q('#main'),el=>el.id==='file-details');
-  assert.ok(walk(panel,el=>el.textContent==='No está en su sitio'));
+  assert.ok(walk(panel,el=>el.textContent==='La revisión y el tamaño corresponden al último registro disponible, no al contenido actual de un archivo ausente.'));
   const context=await app.window.hoardCopilot.context();
   assert.equal(context.view.file_details.object_id,b.id);assert.equal(context.view.file_details.metadata_source,'registered');
   assert.ok(context.active_objects.some(o=>o.object_id===b.id),'selected file outside the current folder stays in the final context');
@@ -158,7 +177,6 @@ test('accepted registration refreshes the same project after a folder switch wit
   let files=[],release,reads=0;
   const app=boot({projects:[p],handler:body=>{
     if(body.name==='atlas_file_register')return new Promise(resolve=>{release=()=>resolve(ok({file}));});
-    if(body.name!=='atlas_project')return ok({runs:[]});
     reads++;return ok({project:p,files});
   }});
   await tick();
@@ -175,9 +193,9 @@ test('accepted registration refreshes the same project after a folder switch wit
   assert.equal(reads,2,'a confirmed registration must refresh native files even after moving to another folder');
   assert.equal(vm.runInContext('area',app.context),'lumiere');
   assert.equal(vm.runInContext('fileDrafts.get(JSON.stringify(["p1","lumiere"])).values.title',app.context),'Otro borrador');
-  const folder=walk(app.q('#main'),el=>el.attributes['aria-label']==='Carpeta');
-  folder.value='shared';folder.fire('change');
-  assert.ok(walk(app.q('#main'),el=>el.tag==='span'&&el.textContent==='Título enviado'),'returning to Shared uses the refreshed file list');
+  const shared=walk(app.q('#main'),el=>el.tag==='button'&&el.textContent==='Compartidos');
+  shared.fire('click');
+  assert.ok(walk(app.q('#main'),el=>el.tag==='strong'&&el.textContent==='Título enviado'),'returning to Shared uses the refreshed file list');
   assert.equal(vm.runInContext('fileDrafts.get(JSON.stringify(["p1","shared"])).values.title',app.context),'Edición posterior');
   assert.equal(vm.runInContext('fileDrafts.get(JSON.stringify(["p1","shared"])).receipt.id',app.context),'new-file');
 });
@@ -246,7 +264,7 @@ test('turn end refreshes once for both triggers and keeps the half-typed file pa
   app.window.dispatchEvent(new Event('hoard:copilot-turn-end'));
   app.window.hoardCopilot.onTurnEnd();
   await new Promise(r => setTimeout(r, 400));
-  assert.equal(app.calls.slice(before).filter(name => name === 'atlas_project').length, 1);
+  assert.equal(app.calls.length - before, 1);
   assert.equal(app.q('#relative-path').value, 'shared/typed-by-hand.png');
   assert.deepEqual(plain(vm.runInContext('fileDrafts.get(JSON.stringify(["p1","shared"])).values',app.context)),{relative_path:'shared/typed-by-hand.png',title:'Título pendiente'});
 });

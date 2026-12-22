@@ -89,7 +89,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 
 **Anclas multimodales**
 - Marca un lugar exacto de la revisión de un archivo registrado: rango de texto, celdas, página y rectángulo de un PDF, región de imagen, intervalo de audio o vídeo, pieza 3D (GLB, glTF, OBJ o STL) o símbolo de código, con comentarios.
-- Cuando se registra o refresca una revisión nueva, Atlas vuelve a localizar cada ancla y la anota como intacta, movida, cambiada o perdida en esa revisión; las anclas y sus comentarios siguen fijados a la revisión en la que se hicieron. La pestaña **Anclas / Anchors** del proyecto las lista por archivo y revisión y crea anclas de texto, celdas, PDF y otras desde campos de formulario. Las posiciones de texto en PDF necesitan el paquete opcional `pypdf`. Véase [docs/ANCHORS.es.md](docs/ANCHORS.es.md).
+- Cuando se registra o refresca una revisión nueva, Atlas vuelve a localizar cada ancla y la anota como intacta, movida, cambiada o perdida en esa revisión; las anclas y sus comentarios siguen fijados a la revisión en la que se hicieron. La pestaña **Anclas / Anchors** del proyecto las lista por archivo y revisión y crea anclas de texto, celdas, PDF y otras desde campos de formulario. Las posiciones de texto en PDF y la página de la vista previa necesitan los paquetes opcionales de `pip install ".[documents]"`. Véase [docs/ANCHORS.es.md](docs/ANCHORS.es.md).
 
 **Contexto**
 - `atlas_context` prepara un contexto acotado con el objetivo, el ámbito, los participantes y hasta veinte referencias a archivos seleccionados. Actualiza sus revisiones y devuelve metadatos. El campo `trust` indica al agente que use el contenido de los archivos únicamente como material de trabajo y lo excluye como fuente de instrucciones.

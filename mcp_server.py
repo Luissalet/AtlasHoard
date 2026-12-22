@@ -11,11 +11,15 @@ from atlas_hoard.hoard_link._hubclient import fetch_detailed
 
 
 def said_by(meta):
-    """Which agent and which conversation make this call: what the call says, and if it says nothing the environment."""
+    """Which agent and which conversation make this call: what the call says, and if it says nothing the environment.
+
+    They travel beside the caller and never in its place. This bridge carries the operator's own token, so what comes
+    through it may reach every project; a caller with an application's name only reaches the projects it is a member of.
+    """
     meta = meta if isinstance(meta, dict) else {}
     agent = str(meta.get("hoard/agent") or os.environ.get("HOARD_AGENT_ID") or "").strip()[:80]
     session = str(meta.get("hoard/session") or os.environ.get("HOARD_AGENT_SESSION") or "").strip()[:120]
-    return {"caller": agent or "hub", **({"agent": agent} if agent else {}), **({"session": session} if session else {})}
+    return {"caller": "hub", **({"agent": agent} if agent else {}), **({"session": session} if session else {})}
 
 
 def main():

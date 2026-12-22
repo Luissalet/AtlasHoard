@@ -90,6 +90,20 @@ def test_edit_a_table_by_its_cells(catalogue, headless, project):
     page.close()
 
 
+@pytest.mark.parametrize("first, text", [
+    ("x1,uno\u2028dos\n", "a,b\n{}x2,tres\nx3,cuatro\n"), ("x1,uno\x0bdos\x0cy\x85\n", "a,b\n{}x2,tres\nx3,cuatro\n"),
+    ('x1,"uno\n\ndos"\n', "a,b\n\n{}\nx2,tres\nx3,cuatro\n\n"), ("x1,1\n", "a,b\n{}\nx3,cuatro")])
+def test_a_cell_edited_leaves_every_other_character_where_it_was(first, text):
+    from atlas_hoard.file_text import write_table
+
+    def one(table):
+        table["rows"][-1]["cells"]["b"] = "cinco"
+
+    whole = text.format(first)
+    assert write_table(whole, ".csv", one) == whole.replace("cuatro", "cinco")
+    assert write_table(whole, ".csv", lambda table: table["rows"].pop(0)) == text.format("")
+
+
 def test_table_edit_names_what_is_missing(catalogue, project):
     store = catalogue[0]
     file_id = project["files"]["keepers.csv"]["id"]

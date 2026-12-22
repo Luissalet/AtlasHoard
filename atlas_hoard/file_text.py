@@ -61,26 +61,32 @@ def table_document(text, suffix):
 
 
 def write_table(text, suffix, change):
-    """``text`` with one step done: ``change(document)`` edits the parsed table in place. Only the rows it touches are written anew."""
+    """``text`` with one step done: ``change(document)`` edits the parsed table in place. Only the rows it touches are written anew;
+    the empty lines between them stay."""
     delimiter = delimiter_of(text, suffix)
     before, after = table_document(text, suffix), table_document(text, suffix)
     if before is None:
         raise StoreError("this table cannot be edited by cells", 409)
     change(after)
-    lines = text.splitlines(keepends=True)
+    lines = list(io.StringIO(text, newline=""))      # cut where the reader cuts: ``splitlines`` also does at a page break or a U+2028 inside a cell
     raw = [(a, b, c) for a, b, c in table_rows(text, delimiter) if any(cell.strip() for cell in c)]
+    gaps = ["".join(lines[row[1]:after_it[0] if after_it else len(lines)]) for row, after_it in zip(raw, [*raw[1:], None])]
     kept = {row["id"]: (row["cells"], "".join(lines[raw[i + 1][0]:raw[i + 1][1]])) for i, row in enumerate(before["rows"])}
+    stays, last, gap = {row["id"] for row in after["rows"]}, None, {None: gaps[0]}
+    for row, own in zip(before["rows"], gaps[1:]):   # the one after a row that goes away stays behind the row before it
+        last = row["id"] if row["id"] in stays else last
+        gap[last] = gap.get(last, "") + own
 
     def written(cells):
         out = io.StringIO()
         csv.writer(out, delimiter=delimiter, lineterminator="\n").writerow([cells.get(name, "") for name in after["columns"]])
         return out.getvalue()
 
-    body = ["".join(lines[:raw[0][1]])]
+    body = ["".join(lines[:raw[0][1]]), gap[None]]
     for row in after["rows"]:
         old = kept.get(row["id"])
-        body.append(old[1] if old and old[0] == row["cells"] else written(row["cells"]))
-    body = [part if part.endswith("\n") else part + "\n" for part in body]
+        body += [old[1] if old and old[0] == row["cells"] else written(row["cells"]), gap.get(row["id"], "")]
+    body = [part if not part or part.endswith("\n") else part + "\n" for part in body]
     out = "".join(body)
     return out if text.endswith("\n") else out[:-1]
 

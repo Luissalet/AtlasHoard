@@ -10,6 +10,14 @@ from atlas_hoard.hoard_link import skills as family_skills
 from atlas_hoard.hoard_link._hubclient import fetch_detailed
 
 
+def said_by(meta):
+    """Which agent and which conversation make this call: what the call says, and if it says nothing the environment."""
+    meta = meta if isinstance(meta, dict) else {}
+    agent = str(meta.get("hoard/agent") or os.environ.get("HOARD_AGENT_ID") or "").strip()[:80]
+    session = str(meta.get("hoard/session") or os.environ.get("HOARD_AGENT_SESSION") or "").strip()[:120]
+    return {"caller": agent or "hub", **({"agent": agent} if agent else {}), **({"session": session} if session else {})}
+
+
 def main():
     # MCP JSON-RPC is UTF-8, including on Windows consoles using a legacy code page.
     sys.stdin.reconfigure(encoding="utf-8")
@@ -40,7 +48,7 @@ def main():
                 health_code, health, _ = fetch_detailed(base + "/api/health", timeout=5)
                 if health_code != 200 or not isinstance(health, dict) or health.get("service") != "atlas-hoard":
                     raise RuntimeError("The configured local port is not Atlas")
-                code, body, why = fetch_detailed(base + "/api/agent/call", {"name": params.get("name"), "arguments": params.get("arguments", {}), "caller": "hub"},
+                code, body, why = fetch_detailed(base + "/api/agent/call", {"name": params.get("name"), "arguments": params.get("arguments", {}), **said_by(params.get("_meta"))},
                     method="POST", timeout=120, headers={"Authorization": "Bearer " + path.read_text(encoding="utf-8-sig").strip()})
                 result = {"content": [{"type": "text", "text": json.dumps(body.get("result", body) if isinstance(body, dict) else {"ok": False, "error": why}, ensure_ascii=False)}],
                           "isError": code != 200}

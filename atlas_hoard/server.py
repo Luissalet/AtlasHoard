@@ -139,7 +139,7 @@ def make_server(store, token, port=0):
                       **{f"/{name}.js": (UI / f"{name}.js", "text/javascript; charset=utf-8") for name in
                          ("app", "look", "documents", "jobs", "derived-results", "external-references", "anchors", "copilot-context")},
                       "/style.css": (UI / "style.css", "text/css; charset=utf-8"),
-                      "/hoard-theme.css": (Path(__file__).parent / "hoard_link/ui/hoard-theme.css", "text/css; charset=utf-8")}
+                      "/hoard-theme.css": (Path(__file__).parent / "ui/hoard-theme.css", "text/css; charset=utf-8")}
             if path in static:
                 file, mime = static[path]
                 return self.reply(file.read_bytes(), content_type=mime)

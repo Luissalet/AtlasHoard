@@ -487,3 +487,17 @@ def test_project_update_is_a_partial_merge_so_agent_and_manual_edits_both_surviv
     with pytest.raises(StoreError):
         store.dispatch("atlas_project_update", {"project_id": p["id"], "state": "bogus"}, "ui")
     assert store.dispatch("atlas_project", {"project_id": p["id"]}, "ui")["project"]["name"] == "Renamed by hand"
+
+
+def test_the_place_of_the_files_survives_a_configuration_left_empty(tmp_path):
+    from atlas_hoard.__main__ import recorded_root
+    from atlas_hoard.project_catalogue import CatalogueWorkspace
+
+    data, root = tmp_path / "meta", tmp_path / "shared"
+    assert recorded_root(data) is None
+    CatalogueWorkspace(data, root).close()
+    for left in (b"", b'{"root": "E:/a', bytes(30)):
+        (data / "storage.json").write_bytes(left)
+        assert recorded_root(data) == str(root.resolve())
+    (data / "storage.json").write_text('{"root": "E:/otra"}', encoding="utf-8")
+    assert recorded_root(data) == "E:/otra"

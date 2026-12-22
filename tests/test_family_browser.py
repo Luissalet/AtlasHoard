@@ -66,7 +66,8 @@ def test_family_navigation_and_memory_states(browser, app, records, width, lang,
     monkeypatch.setattr(fam_open, "describe", lambda uri, **kw: {
         "ok": True, "uri": uri, "app": "example", "title": "Synthetic related note", "known": True})
 
-    context = browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce")
+    context = browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce",
+                                  locale="es-ES" if lang == "es" else "en-US")
     page = context.new_page()
     # A slow response can finish between two Playwright assertion polls.
     # Record the live status while it is present, even on a busy browser.

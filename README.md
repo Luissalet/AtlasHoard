@@ -24,19 +24,12 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 
 ## What it does
 
-**The page**
-- On the left, the projects with their filter, the pinned and recent ones, and the search across projects. In the middle, the open project with **Files**, **Jobs**, **Results** and **Anchors**. On the right, the detail of the chosen file or of the project.
-- Files show as a list, sorted by any column, or as a board with the content of each one. The filter looks at name and path while you type, together with the folder and whether they are in place.
-- Opening a file (double click or Enter) shows a text on paper, edited right there, a table changed cell by cell (`atlas_table_edit`), and anything else at its size. Every save can be undone. What an app proposes shows in its sentence or its cell.
-- **Space** previews what is chosen and **Ctrl+K** holds the actions of Atlas, the search of files and projects, and what the chosen thing can be turned into. Files are dragged to other apps, to the tray, or from the desktop into the project. Ctrl or Shift choose several.
-- Light and dark, in Spanish or English after the browser, and on a phone one panel at a time.
-
 **Projects**
 - Create a project with a name, an owner, an optional goal, a scope and the IDs of the participating Hoards. Each participant gets a native folder under `hoards/`.
 - **Editar proyecto** changes the name, goal, participants and active or archived state. Atlas sends only changed fields. Drafts survive closing the editor and in-page refreshes. Renaming or archiving keeps paths, file IDs and revisions stable. Removing a participant keeps its folder and files.
 - A sidebar search filters projects by name and goal (all words, ignoring case and accents), state and sphere, without losing open forms.
 
-- **Pinned projects** keeps direct links to projects in the sidebar. Pin or unpin the open project from its detail or with Ctrl+K.
+- **Pinned projects** keeps direct links to projects in the sidebar. Pin or unpin the current project from its Files view.
 - **Recently opened** keeps direct links to projects and file cards in the same browser.
 - **Project items to review** lists missing registered files and reusable outputs affected by a missing file or a changed recorded revision. Result links open the exact input and output revisions.
 - The detail of the project gathers what there is **to review**, the ways to **bring files in** and what **prepares and links** them. **Unconfirmed sends** opens the handoffs with that filter. **Open saved sets** opens the panel and focuses its search when there are sets.
@@ -66,7 +59,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - **Jobs** turns a finished job into a recipe with named inputs, ordered steps and outputs that can be checked (`atlas_playbook_from_project`, `atlas_playbook_save`). Starting it with other files creates a folder with one subfolder per step and an `ENCARGO.md` guide. Each output is checked for format, columns, rows or text before it counts, and the job resumes at the next step. If an input changes, only the steps that used it ask to be done again (`atlas_playbook_start`, `atlas_run`, `atlas_run_step_done`).
 - **Register files from a folder** finds unregistered files in a shared or native folder. Select several to register in one operation. Each file keeps its own result, so files that still need attention remain selected.
 - **Find files across projects** searches registered references in all available projects from the sidebar, filters by scope or availability, and opens the exact file card. **Copy address** copies its family reference. **Add link to open project** saves the address in a project while the file remains in its original folder. The browser address retains the search and active filters when you go back from a result.
-- **Find files across projects** also opens with **Ctrl+K** or **⌘K** from any view.
+- **Open file catalogue** in the project shortcuts focuses the search across all projects. Press **Ctrl+K** or **⌘K** to open it from any view.
 - **Pinned searches** keeps catalogue queries and their filters in Atlas. Pin a search from its results and open or remove it from the pinned list.
 - Search registered files by title or path (all words, ignoring case and accents), by shared or native folder and by presence. This searches registered metadata, not file contents or unregistered folders.
 - **External source references** (**Añadir referencia externa**): a file that must stay in another folder is linked read-only; Atlas records its absolute path, size and SHA-256 without copying it. **Comprobar** refreshes the revision, **Copiar ruta original** copies the path. Linked sources can be inputs of derived results but never outputs. `atlas_file_import` is the explicit one-time copy for the operator (it never overwrites and needs a file system with hard links). See [docs/EXTERNAL-SOURCES.md](docs/EXTERNAL-SOURCES.md).

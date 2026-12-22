@@ -24,19 +24,12 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 
 ## Qué hace
 
-**La pantalla**
-- A la izquierda, los proyectos con su filtro, los fijados, los recientes y la búsqueda en todos los proyectos. En el centro, el proyecto abierto con **Archivos**, **Encargos**, **Resultados** y **Anclas**. A la derecha, el detalle del archivo elegido o del proyecto.
-- Los archivos se ven en lista, que se ordena por cualquier columna, o en un tablero con el contenido de cada uno. El filtro busca por nombre o ruta mientras se escribe, y se combina con la carpeta y con si están en su sitio.
-- Al abrir un archivo (doble clic o Intro) un texto se lee sobre papel y se edita ahí mismo, una tabla se cambia celda a celda (`atlas_table_edit`) y lo demás se ve a su tamaño. Cada guardado se deshace. Lo que propone una app aparece en su frase o en su celda.
-- **Espacio** da un vistazo a lo elegido y **Ctrl+K** reúne las acciones de Atlas, la búsqueda de archivos y proyectos, y en qué se puede convertir lo elegido. Los archivos se arrastran a otras apps, a la bandeja o desde el escritorio al proyecto. Con Ctrl o Mayús se eligen varios.
-- En claro y en oscuro, en castellano o en inglés según el navegador, y en el móvil con un panel cada vez.
-
 **Proyectos**
 - Crea un proyecto con nombre, propietario, objetivo opcional, ámbito e IDs de los Hoards participantes. Cada participante recibe una carpeta nativa en `hoards/`.
 - **Editar proyecto** permite cambiar el nombre, el objetivo, los participantes y el estado activo o archivado. Atlas solo envía los campos modificados. Los borradores se conservan al cerrar el editor y al actualizar la vista dentro de la página. Renombrar o archivar conserva las rutas, los IDs de archivo y las revisiones. Quitar un participante conserva su carpeta y sus archivos.
 - Un buscador en la barra lateral filtra proyectos por nombre y objetivo (todas las palabras, sin distinguir mayúsculas ni acentos), estado y esfera, sin perder los formularios abiertos.
 
-- **Proyectos fijados** conserva accesos directos en la barra lateral. Fija o quita el proyecto abierto desde su detalle o con Ctrl+K.
+- **Proyectos fijados** conserva accesos directos en la barra lateral. Fija o quita el proyecto actual desde su vista Archivos.
 - **Abiertos recientemente** conserva accesos directos a proyectos y fichas de archivo en el mismo navegador.
 - **Pendientes del proyecto** reúne los archivos ausentes y los resultados afectados por una ausencia o por un cambio en las revisiones registradas. Los enlaces del resultado abren las revisiones exactas de sus orígenes y su salida.
 - El detalle del proyecto reúne lo que hay **por revisar**, las formas de **traer archivos** y lo que sirve para **preparar y enlazar**. **Envíos sin confirmar** abre los intercambios con ese filtro. **Ir a conjuntos guardados** abre el panel y lleva el foco a su buscador cuando hay conjuntos.

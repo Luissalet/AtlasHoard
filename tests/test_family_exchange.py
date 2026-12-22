@@ -112,6 +112,7 @@ def test_what_an_agent_writes_at_once_is_taken_back_over_a_later_edit(store, pro
     assert (line["agent"], line["session"], line["reason"], [(s["before"], s["after"]) for s in line["steps"]]) == \
         ("cursor", "s1", "Corrige la cuenta", [("Quedan once fareros.", "Quedan doce fareros.")])
     assert [(s["path"], s["after"]) for s in goal["steps"]] == [("goal", "Doce fareros")]
+    assert {goal["undo"], line["undo"]} == {"yes"}
     store.dispatch("atlas_file_write", {"file_id": file["id"], "text": "Quedan doce fareros. La luz era vieja. El mar, tampoco.\n"}, "ui")
     select = {"session": "s1"}
     plan = ask("/api/agent/changes/plan", {"select": select})

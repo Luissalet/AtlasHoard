@@ -13,6 +13,7 @@ from .hoard_link.agentkit import AppError
 from .hoard_link.fam_proposals import MISSING
 from .store import StoreError
 
+WHOLE = {"atlas_file_write", "atlas_table_edit", "atlas_project_update"}      # they write nothing but what the things below show
 PROJECT_FIELDS = {"name": "Nombre", "goal": "Objetivo", "state": "Estado", "members": "Apps que participan"}
 
 
@@ -131,7 +132,8 @@ def build(store, catalogue):
     proposals.kind("project", load=load_project, apply=apply_project, label=lambda _d, path: PROJECT_FIELDS.get(path, path),
                    title=lambda s, i: s.project_summary(i)["name"], url=lambda i, _p: f"/?project={i}")
     proposals.tools({t["name"]: SimpleNamespace(name=t["name"], description=t["description"], undo=None) for t in catalogue},
-                    call=lambda s, name, args: s.dispatch(name, args, "ui"), things=touched, propose=propose)
+                    call=lambda s, name, args: s.dispatch(name, args, "ui"), things=touched, propose=propose,
+                    rehearse=WHOLE)                                # nothing is rehearsed without a database: it says their record is complete
     return proposals
 
 

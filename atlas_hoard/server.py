@@ -17,7 +17,7 @@ from .hoard_link import family
 from .hoard_link.copilot import COPILOT_PUBLIC_PATHS
 from .hoard_link.copilot_stdlib import CopilotRelay
 from .hoard_link.agentkit import AppError
-from .hoard_link import fam_gestures, fam_proposals, fam_undo
+from .hoard_link import fam_faults, fam_gestures, fam_proposals, fam_undo
 
 UI = Path(__file__).parent / "ui"
 MAX_BODY = 256 * 1024
@@ -30,6 +30,7 @@ def make_server(store, token, port=0):
     provider = materials.Materials(store)
     gestures = fam_gestures.describe(fam_gestures.find_manifest(Path(__file__).parent), "atlas", "Atlas", things=True)
     proposals = proposed.build(store, catalogue(common=False))
+    faults = fam_faults.site_of("atlas", Path(__file__).parent)
     writes = {tool["name"] for tool in catalogue(common=False) if not tool["annotations"]["readOnlyHint"]}
 
     def who_calls(body, headers):
@@ -153,6 +154,8 @@ def make_server(store, token, port=0):
                 return self.reply({"ok": False, "error": "authentication required"}, 401)
             if path.startswith(fam_gestures.HUB_PATH + "/"):
                 return self.ask_hub("GET")
+            if told := fam_faults.serve(faults, "GET", path, urlsplit(self.path).query):
+                return self.reply(told[1], told[0])
             if path in materials.PATHS:
                 status, body, file = materials.answer(provider, path, urlsplit(self.path).query)
                 return materials.send(self, *file) if file else self.reply(body, status)
@@ -252,6 +255,15 @@ def make_server(store, token, port=0):
             path = urlsplit(self.path).path
             if path.startswith(fam_gestures.HUB_PATH + "/"):
                 return self.ask_hub("POST")
+            if path.startswith(fam_faults.ROUTE + "/"):
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    length = -1
+                if not 0 <= length <= fam_faults.MAX_REPORT:
+                    return self.refuse_post(413)
+                told = fam_faults.serve(faults, "POST", path, raw=self.rfile.read(length))
+                return self.reply(told[1], told[0]) if told else self.reply({"ok": False, "error": "not found"}, 404)
             if path.startswith(fam_undo.ROUTE + "/"):
                 try:
                     length = int(self.headers.get("Content-Length", "0"))

@@ -157,6 +157,7 @@ def test_the_shared_look_and_gestures_are_served(catalogue, headless, project):
     assert info["app"] == "atlas" and info["things"]
     assert "--hoard-base" in page.request.get(catalogue[1] + "/api/family/theme.css").text()
     assert page.request.get(catalogue[1] + "/api/family/hub/api/config").status == 404
+    assert page.request.get(catalogue[1] + "/api/family/faults/here?screen=%2F").status == 200      # what is told to be wrong here
     page.locator("#files tbody tr", has_text="Script").click()
     page.locator('#files tr[aria-selected="true"]').press("Space")
     page.get_by_role("dialog").get_by_text("Eleven keepers", exact=False).first.wait_for()

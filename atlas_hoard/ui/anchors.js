@@ -64,7 +64,7 @@
     const label = (text, control, wide) => {const n = el("label", text, wide ? "wide" : undefined); n.append(control); return n;};
     const fileSel = el("select");
     fileSel.append(new Option(t.pickFile, ""));
-    for (const f of view.files.filter(f => f.exists)) fileSel.append(new Option(`${f.title}, ${f.relative_path || f.source_path}`, f.id));
+    for (const f of view.files.filter(f => f.exists)) fileSel.append(new Option(`${f.title} · ${f.relative_path || f.source_path}`, f.id));
     if (!view.files.some(f => f.id === draft.file_id)) draft.file_id = "";
     fileSel.value = draft.file_id;
     const revSel = el("select");
@@ -126,7 +126,7 @@
         if (generation !== loadGeneration || panel.isConnected === false) return;
         const keep = draft.revision;
         revSel.replaceChildren(new Option(t.latest, ""));
-        for (const rev of r.revisions) revSel.append(new Option(`r${rev.seq}, ${rev.revision.slice(7, 15)}`, String(rev.seq)));
+        for (const rev of r.revisions) revSel.append(new Option(`r${rev.seq} · ${rev.revision.slice(7, 15)}`, String(rev.seq)));
         revSel.value = keep;
         list.replaceChildren();
         if (!r.anchors.length) list.append(el("p", t.empty, "folder-empty"));
@@ -149,7 +149,7 @@
       function updateSummary(anchor) {
         badge.className = anchor.stale ? "anchor-status" : "anchor-status anchor-" + anchor.status;
         badge.textContent = anchor.stale ? t.staleStatus : t.status[anchor.status];
-        revision.textContent = `${t.kinds[anchor.kind]}, ${t.origin} r${anchor.revision_seq} → r${anchor.status_revision_seq}`;
+        revision.textContent = `${t.kinds[anchor.kind]} · ${t.origin} r${anchor.revision_seq} → r${anchor.status_revision_seq}`;
         location.textContent = place(anchor);
         detail.hidden = anchor.stale;
         detail.textContent = anchor.stale ? "" : anchor.detail;
@@ -165,8 +165,8 @@
           const availability = r.anchor.stale ? t.staleLocation : r.open.viewable ? t.viewable : t.notViewable;
           out.replaceChildren(el("p", availability, "muted"), el("pre", JSON.stringify(r.open, null, 2), "path"));
           const hist = el("details"); hist.append(el("summary", t.history));
-          for (const h of r.history) hist.append(el("p", `r${h.revision_seq}, ${t.status[h.status]} — ${h.detail}`, "muted"));
-          for (const c of r.comments) hist.append(el("p", `${t.comments}: r${c.revision_seq}, ${c.author}: ${c.text}`, "muted"));
+          for (const h of r.history) hist.append(el("p", `r${h.revision_seq} · ${t.status[h.status]} — ${h.detail}`, "muted"));
+          for (const c of r.comments) hist.append(el("p", `${t.comments}: r${c.revision_seq} · ${c.author}: ${c.text}`, "muted"));
           out.append(hist); message(r.anchor.stale ? "" : t.resolved);
         } catch (err) {message(err.message, true);}
       }), btn(t.copy, () => copy(a.uri)));

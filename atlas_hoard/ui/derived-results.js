@@ -3,7 +3,7 @@
   const drafts = new Map();
   let openPanel = null;
   const defaults = () => ({output_id:"", source_ids:[], operation:"", version:"", model_revision:"", options:"{}"});
-  const el = (tag, text, cls) => {const n=document.createElement(tag);if(text!==undefined)n.textContent=root.atlasLook?.word(text) ?? text;if(cls)n.className=cls;return n;};
+  const el = (tag, text, cls) => {const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const action = (text, run) => {const b=el("button",text);b.type="button";b.addEventListener("click",run);return b;};
   function create({view, call, message, copy, copyAddress, resultId, markArrival, showAddressError}) {
     const p=view.project, panel=el("section",undefined,"derived-panel");
@@ -16,13 +16,13 @@
     const form=el("form"), output=el("select");output.required=true;
     const label=(text,control,wide=false)=>{const n=el("label",text,wide?"wide":undefined);n.append(control);return n;};
     output.append(new Option("Selecciona la salida ya registrada", ""));
-    for(const f of view.files.filter(f=>!f.external&&f.exists))output.append(new Option(`${f.title}, ${f.relative_path}`,f.id));
+    for(const f of view.files.filter(f=>!f.external&&f.exists))output.append(new Option(`${f.title} · ${f.relative_path}`,f.id));
     output.value=draft.output_id;output.addEventListener("change",()=>{draft.output_id=output.value;syncSources();});
     const sources=el("fieldset",undefined,"derived-sources wide");sources.append(el("legend","Archivos de origen"));
     const choices=[];
     for(const f of view.files.filter(f=>f.exists)){
       const check=el("input");check.type="checkbox";check.value=f.id;check.checked=draft.source_ids.includes(f.id);
-      const line=label(`${f.title}, ${f.relative_path||f.source_path}`,check);line.className="derived-source";line.prepend(check);
+      const line=label(`${f.title} · ${f.relative_path||f.source_path}`,check);line.className="derived-source";line.prepend(check);
       check.addEventListener("change",()=>{draft.source_ids=choices.filter(c=>c.checked).map(c=>c.value);});
       choices.push(check);sources.append(line);
     }
@@ -62,19 +62,19 @@
     function resultRow(row, arrived){
       const item=el("article",undefined,"derived-result"), title=el("div",undefined,"derived-heading");
       const status=el("p","Pendiente de comprobar","state");status.setAttribute("role","status");
-      title.append(el("h3",row.output.title),status);item.append(title,el("p",`${row.recipe.operation}, versión ${row.recipe.version}`,"muted"),el("p",`Registrado: ${new Date(row.created*1000).toLocaleString()}`,"muted"));
+      title.append(el("h3",row.output.title),status);item.append(title,el("p",`${row.recipe.operation} · versión ${row.recipe.version}`,"muted"),el("p",`Registrado: ${new Date(row.created*1000).toLocaleString()}`,"muted"));
       const details=el("details");details.open=arrived;details.append(el("summary","Ver orígenes y receta"));
       const provenance=el("dl",undefined,"derived-provenance");
       const entry=(name,text)=>provenance.append(el("dt",name),el("dd",text,"path"));
       entry("Salida",row.output.path);entry("Revisión de salida registrada",row.output_revision);
-      for(const s of row.source_revisions){const f=row.sources.find(f=>f.id===s.id);entry(`Origen, ${f.title}`,f.path);entry("Revisión de origen registrada",s.revision);}
+      for(const s of row.source_revisions){const f=row.sources.find(f=>f.id===s.id);entry(`Origen · ${f.title}`,f.path);entry("Revisión de origen registrada",s.revision);}
       entry("Receta completa",JSON.stringify(row.recipe,null,2));details.append(provenance);item.append(details);
       const controls=el("div",undefined,"form-actions"), check=action("Comprobar ahora",async()=>{
         check.disabled=true;status.textContent="Comprobando archivos…";
         try{
           const result=await call("derived_lookup",{project_id:p.id,source_ids:row.source_revisions.map(s=>s.id),recipe:row.recipe});
           const reusable=result.hit&&result.cache_key===row.cache_key&&result.file.id===row.output.id&&result.file.revision===row.output_revision;
-          status.textContent=`${reusable?"Reutilizable: coinciden las revisiones":"No reutilizable con las revisiones actuales"}, comprobado ${new Date().toLocaleTimeString()}`;
+          status.textContent=`${reusable?"Reutilizable: coinciden las revisiones":"No reutilizable con las revisiones actuales"} · comprobado ${new Date().toLocaleTimeString()}`;
           status.className=reusable?"derived-valid":"state";
         } catch(e){status.textContent=`No se pudo comprobar: ${e.message}`;status.className="state";}
         finally{check.disabled=false;}

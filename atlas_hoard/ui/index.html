@@ -1,42 +1,27 @@
 <!doctype html>
 <html lang="es" data-hoard-app="atlas">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Atlas</title>
-<link rel="icon" type="image/png" href="/icon.png"><link rel="stylesheet" href="/api/family/theme.css"><link rel="stylesheet" href="/style.css"><link id="hoard-uri-links-style" rel="stylesheet" href="/api/family/uri-links.css">
-<script src="/copilot-context.js" defer></script><script src="/look.js" defer></script><script src="/derived-results.js" defer></script><script src="/external-references.js" defer></script><script src="/anchors.js" defer></script><script src="/documents.js" defer></script><script src="/jobs.js" defer></script><script src="/app.js" defer></script>
-<script type="module" src="/api/family/proposals.js"></script></head>
-<body class="h">
-<div class="h-app" id="shell">
-<header class="h-barra h-arriba">
-<button id="open-projects" class="h-btn h-btn-0 only-narrow" type="button" data-en="Projects">Proyectos</button>
-<i class="h-canal"></i><b class="app-name">Atlas</b>
-<button id="find" class="find" type="button" aria-label="Buscar o hacer" data-en-label="Search or do"><svg class="h-ic" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.4"/><path d="m10.4 10.4 3.2 3.2"/></svg><span data-en="Search or do">Buscar o hacer</span><kbd class="h-tecl">Ctrl K</kbd></button>
-<button id="shade" class="h-btn h-btn-0 h-btn-i" type="button" aria-label="Cambiar entre claro y oscuro" title="Cambiar entre claro y oscuro" data-en-label="Switch between light and dark"><svg class="h-ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M8 2.6v10.8M8 5h4.4M8 8h5.4M8 11h4.4"/></svg></button>
-<button id="new-project" class="h-btn" type="button" data-en="New project">Nuevo proyecto</button>
-</header>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Atlas's Hoard</title>
+<link rel="icon" type="image/png" href="/icon.png"><link rel="stylesheet" href="/hoard-theme.css"><link rel="stylesheet" href="/style.css"><link id="hoard-uri-links-style" rel="stylesheet" href="/api/family/uri-links.css"><script src="/copilot-context.js" defer></script><script src="/derived-results.js" defer></script><script src="/external-references.js" defer></script><script src="/anchors.js" defer></script><script src="/app.js" defer></script></head>
+<body>
+<header class="app-header"><div class="app-brand"><img src="/icon.png" width="48" height="48" alt=""><div><h1>Atlas's Hoard</h1><p>El disco compartido de la familia</p></div></div><button id="new-project" type="button">Nuevo proyecto</button></header>
 <p id="address-announcement" class="visually-hidden" role="status" aria-live="polite"></p>
-<aside class="h-lateral h-panel" id="lateral">
-<form id="project-filter-form" class="project-filter" aria-label="Filtrar proyectos" data-en-label="Filter projects">
-<label class="visually-hidden" for="project-query" data-en="Name or goal">Nombre u objetivo</label><input id="project-query" class="h-campo" type="search" maxlength="200" placeholder="Buscar proyectos" data-en-label="Find projects">
-<div class="pair"><select id="project-state" class="h-sel" aria-label="Estado" data-en-label="State"><option value="" data-en="All">Todos</option><option value="active" data-en="Active">En curso</option><option value="archived" data-en="Archived">Archivados</option></select>
-<select id="project-sphere" class="h-sel" aria-label="Ámbito" data-en-label="Area"><option value="" data-en="Area">Ámbito</option><option value="personal">Personal</option><option value="work" data-en="Work">Trabajo</option><option value="freelance" data-en="Freelance">Autónomo</option></select></div>
-<div class="visually-hidden"><button id="project-filter-submit" type="submit" tabindex="-1" data-en="Filter">Filtrar</button></div>
-<button id="project-filter-reset" class="h-btn h-btn-0 h-btn-s" type="button" hidden data-en="Clear filters">Limpiar filtros</button>
+<p id="message" role="status" aria-live="polite" hidden></p>
+<section id="create-panel" class="form-panel" hidden aria-labelledby="create-title">
+<h2 id="create-title">Crear un proyecto compartido</h2>
+<form id="create-form"><label>Nombre<input name="name" required maxlength="200" placeholder="Por ejemplo, lanzamiento de la colección"></label>
+<label>Hoard responsable<input name="owner" required value="faustus" maxlength="60"></label>
+<label>Hoards que participan<input name="members" placeholder="writer, prospero, lumiere" maxlength="1000"><small>Sus archivos usarán la misma carpeta compartida.</small></label>
+<label>Ámbito<select name="sphere"><option value="personal">Personal</option><option value="work">Trabajo</option><option value="freelance">Autónomo</option></select></label>
+<label class="wide">Objetivo<input name="goal" maxlength="2000" placeholder="Qué quieres conseguir con este proyecto"></label>
+<div class="form-actions"><button type="submit">Crear proyecto</button><button type="button" id="cancel-create" class="quiet">Cancelar</button></div></form></section>
+<div class="workspace"><aside><h2>Proyectos</h2>
+<form id="project-filter-form" class="project-filter" aria-label="Filtrar proyectos">
+<label class="wide">Nombre u objetivo<input id="project-query" type="search" maxlength="200" placeholder="Buscar proyectos"></label>
+<label>Estado<select id="project-state"><option value="">Todos</option><option value="active">En curso</option><option value="archived">Archivados</option></select></label>
+<label>Ámbito<select id="project-sphere"><option value="">Todos</option><option value="personal">Personal</option><option value="work">Trabajo</option><option value="freelance">Autónomo</option></select></label>
+<div class="form-actions wide"><button id="project-filter-submit" type="submit">Filtrar</button><button id="project-filter-reset" class="quiet" type="button">Limpiar filtros</button></div>
 </form>
-<nav id="projects" aria-label="Proyectos compartidos" data-en-label="Shared projects"></nav>
-<p id="project-filter-selection" class="muted" hidden></p>
-<p id="project-filter-status" class="visually-hidden" role="status" aria-live="polite"></p>
-</aside>
-<main id="main"><section class="h-centro"></section></main>
-<footer class="h-estado h-barra h-abajo"><span id="tally"></span><span id="working" role="status"></span><span class="h-crece"></span><button id="disk-root" class="path" type="button" title="Copiar la ruta del disco" data-en-label="Copy the path of the disk"></button></footer>
-</div>
-<div id="create-panel" hidden><div class="h-velo"></div>
-<form id="create-form" class="h-dialogo h-suelto" role="dialog" aria-modal="true" aria-labelledby="create-title">
-<h2 id="create-title" data-en="New project">Nuevo proyecto</h2>
-<label class="h-dato"><span data-en="Name">Nombre</span><input class="h-campo" name="name" required maxlength="200"></label>
-<label class="h-dato"><span data-en="Goal">Objetivo</span><input class="h-campo" name="goal" maxlength="2000"></label>
-<label class="h-dato"><span data-en="Area">Ámbito</span><select class="h-sel" name="sphere"><option value="personal">Personal</option><option value="work" data-en="Work">Trabajo</option><option value="freelance" data-en="Freelance">Autónomo</option></select></label>
-<label class="h-dato"><span data-en="Owner">Responsable</span><input class="h-campo" name="owner" required value="faustus" maxlength="60"></label>
-<label class="h-dato"><span data-en="Members">Participan</span><input class="h-campo" name="members" placeholder="writer, prospero" maxlength="1000"></label>
-<div class="h-pie"><button type="button" id="cancel-create" class="h-btn" data-en="Cancel">Cancelar</button><button type="submit" class="h-btn h-btn-1" data-en="Create project">Crear proyecto</button></div></form></div>
-<div id="message" class="h-toast h-suelto" role="status" aria-live="polite" hidden></div>
+<p id="project-filter-status" class="muted" role="status" aria-live="polite"></p><p id="project-filter-selection" class="muted" hidden></p>
+<nav id="projects" aria-label="Proyectos compartidos"></nav><p class="disk-label">Carpeta del disco</p><p id="disk-root" class="path"></p></aside>
+<main id="main"><section class="empty"><h2>Una carpeta para trabajar juntos</h2><p>Crea un proyecto para guardar archivos compartidos y los proyectos nativos de cada Hoard.</p><p>Las aplicaciones abrirán el mismo archivo desde la misma ruta.</p></section></main></div>
 </body></html>

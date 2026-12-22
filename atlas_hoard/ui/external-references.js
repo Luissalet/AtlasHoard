@@ -4,8 +4,7 @@
   const drafts = new Map(), checks = new Map();
   let activePanel = null, activeDraft = null, activeReferenceProject = null;
   let focusCatalogue;
-  const word = text => root.atlasLook?.word(text) ?? text;
-  const node = (tag, text, cls) => { const el=document.createElement(tag); if(text!==undefined)el.textContent=word(text); if(cls)el.className=cls; return el; };
+  const node = (tag, text, cls) => { const el=document.createElement(tag); if(text!==undefined)el.textContent=text; if(cls)el.className=cls; return el; };
   const defaults = project => ({source_path:"", title:"", app:project.owner});
   const english = () => document.documentElement?.lang?.startsWith("en") || globalThis.navigator?.language?.startsWith("en");
   const tr = (es, en) => english() ? en : es;
@@ -31,7 +30,7 @@
     discoveries.set(project.id, state);
     const section = node("section", undefined, "external-references");
     section.lang = tr("es", "en");
-    const heading = node("h3", tr("Una carpeta entera", "A whole folder"));
+    const heading = node("h3", tr("Registrar archivos de una carpeta", "Register files from a folder"));
     const label = node("label", tr("Carpeta", "Folder"));
     const folder = node("select");
     const addFolder = (value, label) => {
@@ -154,7 +153,6 @@
     const label = node("label", tr("Archivos para subir", "Files to upload"), "wide");
     const input = node("input");
     input.type = "file";
-    input.id = "upload-files";
     input.multiple = true;
     label.append(input);
     const submit = node("button", tr("Subir y registrar", "Upload and register"), "wide");
@@ -169,8 +167,6 @@
     function show() {
       input.disabled = submit.disabled = state.busy;
       status.textContent = state.progress;
-      const working = document.getElementById?.("working");
-      if (working && state.busy) { working.className = "h-carga"; working.textContent = state.progress; }
       results.replaceChildren();
       for (const result of state.results) {
         const row = node("li");
@@ -206,7 +202,7 @@
         }
         ticket.offset = result.written;
         const percent = Math.floor(ticket.offset * 100 / file.size);
-        state.progress = tr("Subiendo ", "Uploading ") + file.name + ", " + percent + " %";
+        state.progress = tr("Subiendo ", "Uploading ") + file.name + " · " + percent + " %";
         show();
       }
     }
@@ -229,8 +225,6 @@
       const total = state.results.filter(result => result.file).length;
       state.busy = false;
       state.progress = tr(`Archivos registrados: ${total}.`, `Files registered: ${total}.`);
-      const failed = state.results.filter(result => !result.file).length;
-      if (typeof message === "function") message(failed ? tr(`No se pudieron subir ${failed} archivos`, `${failed} files could not be uploaded`) : tr(`Archivos subidos: ${total}`, `Files uploaded: ${total}`), failed > 0);
       input.value = "";
       show();
       if (total && panel.isConnected) await refresh();
@@ -1418,7 +1412,7 @@
       if (/\.(csv|tsv|xlsx|xlsm|parquet|json|jsonl|ndjson|sqlite|sqlite3|db)$/i.test(path)) {
         controls.push(datasetAction(file, call));
       }
-      card.querySelector(".file-slot").append(...controls);
+      card.querySelector(".file-header").after(...controls);
     }
   }
 
@@ -1445,7 +1439,7 @@
     submit.type = "submit";
     form.append(label, submit);
     panel.append(form, status);
-    card.querySelector(".file-slot").prepend(panel);
+    card.querySelector(".file-header").after(panel);
 
     panel.addEventListener("toggle", async () => {
       if (!panel.open || options.childElementCount) return;
@@ -1547,25 +1541,36 @@
     return button;
   }
 
-  /** What belongs to the project as a whole: its pin, the sets it keeps and what it sent and nobody confirmed. */
-  function attachProjectShortcuts(project, savedSetsShortcut) {
-    const host = document.getElementById?.("project-actions");
-    if (!host) return;
-    const nav = node("nav", undefined, "file-actions");
+  function attachProjectShortcuts(project, destinations, savedSetsShortcut) {
+    const heading = document.getElementById?.("project-title");
+    if (!heading) return;
+    const nav = node("nav", undefined, "reference-actions");
     nav.lang = tr("es", "en");
     nav.setAttribute("aria-label", tr("Accesos del proyecto", "Project shortcuts"));
-    const pending = node("a", tr("Envíos sin confirmar", "Unconfirmed sends"), "h-btn h-btn-0 h-btn-s");
+    for (const [label, target, selector] of destinations) {
+      const shortcut = node("button", label, "quiet");
+      shortcut.type = "button";
+      shortcut.addEventListener("click", () => {
+        if (target.localName === "details") target.open = true;
+        const control = target.querySelector(selector);
+        control.focus({preventScroll:true});
+        control.scrollIntoView({block:"center"});
+      });
+      nav.append(shortcut);
+    }
+    const catalogue = node("button", tr("Ir al catálogo de archivos", "Open file catalogue"), "quiet");
+    catalogue.type = "button";
+    catalogue.setAttribute("aria-keyshortcuts", "Control+K Meta+K");
+    catalogue.addEventListener("click", () => focusCatalogue?.());
+    const pending = node("a", tr("Envíos sin confirmar", "Unconfirmed sends"));
     pending.href = "/?" + new URLSearchParams({project:project.id, handoffs:"pending"});
-    const pin = projectPinButton(project);
-    pin.id = "project-pin";
-    pin.className = "h-btn h-btn-0 h-btn-s";
-    if (savedSetsShortcut) savedSetsShortcut.className = "h-btn h-btn-0 h-btn-s";
-    nav.append(pin, ...(savedSetsShortcut ? [savedSetsShortcut] : []), pending);
-    host.after(nav);
+    if (savedSetsShortcut) nav.append(savedSetsShortcut);
+    nav.append(catalogue, pending, projectPinButton(project));
+    heading.append(nav);
   }
 
   function attachProjectHandoffs(projectId, call) {
-    const heading = document.getElementById?.("project-review");
+    const heading = document.getElementById?.("project-title");
     if (!heading) return;
     const panel = node("details", undefined, "external-references");
     panel.lang = tr("es", "en");
@@ -1818,8 +1823,239 @@
     min_rows:["filas mínimas", "minimum rows"], contains:["texto", "text"],
   };
 
+  function checkProblems(problems) {
+    return problems.map(problem => {
+      const [es, en] = CHECK_LABELS[problem.check] || [problem.check, problem.check];
+      const expected = [].concat(problem.expected ?? []).join(", ");
+      const found = problem.found === null || problem.found === undefined ? "" : [].concat(problem.found).join(", ");
+      return `${tr(es, en)}: ${tr("se esperaba", "expected")} ${expected}` + (found === "" ? "" : `, ${tr("hay", "found")} ${found}`);
+    }).join(" · ");
+  }
+
+  function runCard(entry, call, changed) {
+    const card = node("details");
+    const heading = run => `${run.name} · ${run.done}/${run.total}`;
+    const summary = node("summary", heading(entry));
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const steps = node("ol", undefined, "reference-list");
+    card.append(summary, status, steps);
+
+    function show(report) {
+      const run = report.run;
+      summary.textContent = heading(run);
+      status.textContent = report.state === "finished" ? tr("Encargo terminado.", "Job finished.") : "";
+      steps.replaceChildren(...run.steps.map(step => {
+        const row = node("li");
+        const [es, en] = STEP_STATES[step.state];
+        const state = node("p", tr(es, en), ["failed", "stale", "missing"].includes(step.state) ? "state" : "muted");
+        state.dataset.state = step.state;
+        row.append(node("strong", `${step.number}. ${step.title}`), state);
+        if (step.instructions) row.append(node("p", step.instructions));
+        for (const used of step.uses) if (used.path) row.append(node("p", used.path, "path"));
+        if (step.problems.length) row.append(node("p", checkProblems(step.problems), "state"));
+        if (step.result) {
+          const link = node("a", step.result.title);
+          link.href = "/?file=" + encodeURIComponent(step.result.file_id);
+          row.append(link);
+        }
+        if (step.key === run.next) {
+          const actions = node("div", undefined, "reference-actions");
+          const copy = copyAddressButton(step.folder, status, tr("Copiar carpeta de salida", "Copy output folder"));
+          const hand = node("button", tr("Comprobar la salida", "Check the output"));
+          hand.type = "button";
+          hand.addEventListener("click", async () => {
+            hand.disabled = true;
+            status.textContent = tr("Comprobando…", "Checking…");
+            try {
+              show(await call("run_step_done", {id:run.id, step:step.key}));
+            } catch (failure) {
+              status.textContent = failure.message;
+              hand.disabled = false;
+            }
+          });
+          actions.append(copy, hand);
+          row.append(node("p", step.folder, "path"), actions);
+        }
+        return row;
+      }));
+      const remove = node("button", tr("Quitar de la lista", "Remove from the list"), "quiet");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try { await call("run_remove", {id:run.id}); await changed(); }
+        catch (failure) { status.textContent = failure.message; remove.disabled = false; }
+      });
+      card.querySelector(".run-remove")?.remove();
+      const foot = node("div", undefined, "reference-actions run-remove");
+      foot.append(remove);
+      card.append(foot);
+    }
+    card.addEventListener("toggle", async () => {
+      if (!card.open) return;
+      status.textContent = tr("Leyendo el encargo…", "Reading the job…");
+      try { show(await call("run", {id:entry.id})); }
+      catch (failure) { status.textContent = failure.message; }
+    });
+    return card;
+  }
+
+  function playbookCard(playbook, project, files, call, changed) {
+    const card = node("details");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const form = node("form", undefined, "project-filter");
+    const name = node("input");
+    name.value = playbook.name;
+    const nameLabel = node("label", tr("Nombre del encargo", "Job name"), "wide");
+    nameLabel.append(name);
+    form.append(nameLabel);
+    const choices = playbook.inputs.map(input => {
+      const label = node("label", input.label, "wide");
+      const select = node("select");
+      const extension = input.checks?.extension;
+      const none = node("option", tr("Elige un archivo…", "Choose a file…"));
+      none.value = "";
+      select.append(none);
+      for (const file of files) {
+        if (extension && !(file.relative_path || file.path || "").toLowerCase().endsWith(extension)) continue;
+        const option = node("option", file.title);
+        option.value = file.id;
+        select.append(option);
+      }
+      select.required = true;
+      label.append(select);
+      form.append(label);
+      return [input.key, select];
+    });
+    const start = node("button", tr("Empezar con estos archivos", "Start with these files"), "wide");
+    start.type = "submit";
+    form.append(start);
+    const list = node("ol");
+    for (const step of playbook.steps) list.append(node("li", step.title));
+    const remove = node("button", tr("Borrar receta", "Delete recipe"), "quiet");
+    remove.type = "button";
+    remove.addEventListener("click", async () => {
+      remove.disabled = true;
+      try { await call("playbook_remove", {id:playbook.id}); await changed(); }
+      catch (failure) { status.textContent = failure.message; remove.disabled = false; }
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      start.disabled = true;
+      status.textContent = tr("Preparando la carpeta del encargo…", "Preparing the job folder…");
+      try {
+        const result = await call("playbook_start", {id:playbook.id, project_id:project.id, name:name.value.trim(),
+          inputs:Object.fromEntries(choices.map(([key, select]) => [key, select.value]))});
+        if (result.state === "input_rejected") {
+          status.textContent = `${result.label}: ${checkProblems(result.problems)}`;
+        } else {
+          await changed(result.run.id);
+        }
+      } catch (failure) {
+        status.textContent = failure.message;
+      } finally {
+        start.disabled = false;
+      }
+    });
+    card.append(node("summary", `${playbook.name} · ${playbook.steps.length} ${tr("pasos", "steps")}`));
+    if (playbook.goal) card.append(node("p", playbook.goal, "muted"));
+    card.append(list, form, status, remove);
+    return card;
+  }
+
+  function playbookForm(project, call, changed) {
+    const card = node("details");
+    const form = node("form", undefined, "project-filter");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const field = (label, rows) => {
+      const wrap = node("label", label, "wide"), input = node(rows ? "textarea" : "input");
+      if (rows) input.rows = rows;
+      input.required = true;
+      wrap.append(input);
+      form.append(wrap);
+      return input;
+    };
+    const name = field(tr("Nombre de la receta", "Recipe name"));
+    const inputs = field(tr("Entradas, una por línea", "Inputs, one per line"), 3);
+    const steps = field(tr("Pasos, uno por línea. Tras dos puntos, cómo se hace", "Steps, one per line. After a colon, how to do it"), 5);
+    const save = node("button", tr("Guardar receta", "Save recipe"), "wide");
+    save.type = "submit";
+    form.append(save);
+    const lines = input => input.value.split("\n").map(line => line.trim()).filter(Boolean);
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      save.disabled = true;
+      try {
+        await call("playbook_save", {project_id:project.id, name:name.value, inputs:lines(inputs).map(label => ({label})),
+          steps:lines(steps).map(line => {
+            const [title, ...rest] = line.split(":");
+            return {title:title.trim(), instructions:rest.join(":").trim()};
+          })});
+        await changed();
+      } catch (failure) {
+        status.textContent = failure.message;
+        save.disabled = false;
+      }
+    });
+    card.append(node("summary", tr("Escribir una receta", "Write a recipe")), form, status);
+    return card;
+  }
+
+  function attachPlaybooks(project, files, call) {
+    const heading = document.getElementById?.("project-title");
+    if (!heading) return;
+    const panel = node("details", undefined, "external-references");
+    panel.lang = tr("es", "en");
+    const status = node("p", undefined, "reference-feedback");
+    status.setAttribute("role", "status");
+    const content = node("div");
+    const learn = node("button", tr("Crear receta con los resultados de este proyecto", "Create a recipe from this project's results"), "quiet");
+    learn.type = "button";
+    panel.append(node("summary", tr("Encargos y recetas", "Jobs and recipes")), status, content, learn);
+    const arrival = new URLSearchParams(globalThis.location?.search || "").get("run");
+
+    async function load(openRun) {
+      status.textContent = tr("Leyendo encargos…", "Reading jobs…");
+      try {
+        const [{runs}, {playbooks}] = await Promise.all([call("runs", {project_id:project.id}), call("playbooks", {})]);
+        content.replaceChildren();
+        if (runs.length) {
+          content.append(node("h3", tr("Encargos en marcha y terminados", "Jobs")));
+          for (const run of runs) {
+            const card = runCard(run, call, load);
+            content.append(card);
+            if (run.id === openRun) card.open = true;
+          }
+        }
+        if (playbooks.length) content.append(node("h3", tr("Recetas", "Recipes")));
+        for (const playbook of playbooks) content.append(playbookCard(playbook, project, files.filter(file => file.exists), call, load));
+        content.append(playbookForm(project, call, load));
+        status.textContent = runs.length || playbooks.length ? "" :
+          tr("Guarda un encargo bien hecho como receta para repetirlo con otros datos.", "Save a job done well as a recipe to repeat it with other data.");
+      } catch (failure) {
+        status.textContent = failure.message;
+      }
+    }
+    learn.addEventListener("click", async () => {
+      learn.disabled = true;
+      try {
+        await call("playbook_from_project", {project_id:project.id});
+        await load();
+      } catch {
+        status.textContent = tr("Este proyecto todavía no tiene resultados registrados.", "This project has no recorded results yet.");
+      } finally {
+        learn.disabled = false;
+      }
+    });
+    panel.addEventListener("toggle", () => { if (panel.open) load(arrival); });
+    heading.append(panel);
+    if (arrival) panel.open = true;
+  }
+
   function attachProjectAttention(projectId, call) {
-    const heading = document.getElementById?.("project-review");
+    const heading = document.getElementById?.("project-title");
     if (!heading) return;
     const panel = node("details", undefined, "external-references");
     panel.lang = tr("es", "en");
@@ -2486,6 +2722,8 @@
   function create({view, call, copy, refresh}) {
     const project=view.project;
     rememberOpened(view);
+    attachFileRelink(view, call, refresh);
+    attachFileActions(call);
     const savedSetsShortcut = attachProjectBundle(project.id, call);
     let draft=drafts.get(project.id);
     if(!draft){draft={values:defaults(project),open:false,saving:false,requestId:null,error:""};drafts.set(project.id,draft);}
@@ -2494,8 +2732,8 @@
     const isCurrent=()=>activeReferenceProject===project.id&&activePanel?.isConnected;
     const heading=node("div",undefined,"file-header"),toggle=node("button",draft.open?"Cerrar formulario":"Añadir referencia externa");toggle.type="button";
     toggle.setAttribute("aria-expanded",String(draft.open));toggle.setAttribute("aria-controls","external-reference-form");
-    heading.append(node("h3",tr("Fuera del disco","Outside the disk")),toggle);
-    panel.append(heading);
+    heading.append(node("h3","Referencias externas del proyecto"),toggle);
+    panel.append(heading,node("p","Entradas de sólo lectura que permanecen en su carpeta original. Se muestran en todo el proyecto, independientemente de la carpeta seleccionada.","muted"));
     const form=node("form");form.id="external-reference-form";form.hidden=!draft.open;
     const fields=node("fieldset",undefined,"reference-fields");fields.disabled=draft.saving;
     function field(key,label,tag="input",wide=false){
@@ -2533,6 +2771,7 @@
       }
     });
     const references=view.files.filter(file=>file.external);
+    if(!references.length)panel.append(node("p","Todavía no hay referencias externas registradas en este proyecto.","reference-empty muted"));
     const list=node("ul",undefined,"reference-list");
     for(const file of references){
       const item=node("li"),top=node("div",undefined,"reference-title");
@@ -2559,11 +2798,16 @@
     const links = familyReferences(project, call);
     const memory = centralMemory(view, call);
     const cards = studyCard(view, call);
-    panel.append(list);
-    panel.id = "project-external";
-    discovery.id = "project-discovery";
-    panel.parts = {upload, discovery, links, memory, cards};
-    attachProjectShortcuts(project, savedSetsShortcut);
+    panel.append(list, upload, discovery, links, memory, cards);
+    attachProjectShortcuts(project, [
+      [tr("Subir archivos", "Upload files"), upload, 'input[type="file"]'],
+      [tr("Registro en lote", "Batch registration"), discovery, "select"],
+      [tr("Buscar en la familia", "Search across the family"), links, 'input[type="search"]'],
+      [tr("Abrir memoria central", "Open central memory"), memory, "select"],
+      [tr("Fuentes externas", "External sources"), panel, "button"],
+      [tr("Tarjeta de estudio", "Study card"), cards, "input"],
+    ], savedSetsShortcut);
+    attachPlaybooks(project, view.files, call);
     attachProjectAttention(project.id, call);
     attachProjectHandoffs(project.id, call);
     return panel;
@@ -3026,6 +3270,12 @@
       section.open = true;
       query.focus();
     };
+    document.addEventListener("keydown", event => {
+      if (event.defaultPrevented || event.isComposing || event.shiftKey || event.altKey ||
+          !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      event.preventDefault();
+      focusCatalogue();
+    });
     let offset = 0, filters;
     const saved = new URLSearchParams(location.search);
     const queryParam = "catalogue";
@@ -3201,10 +3451,5 @@
   document.addEventListener?.("DOMContentLoaded", installProjectPins);
   document.addEventListener?.("DOMContentLoaded", installRecentItems);
   document.addEventListener?.("DOMContentLoaded", installCatalogueSearch);
-  function attachFile({view, call, refresh}) {
-    attachFileActions(call);
-    attachFileRelink(view, call, refresh);
-    rememberOpened(view);
-  }
-  root.atlasExternalReferences={create,snapshot,attachFile,focusCatalogue:() => focusCatalogue?.()};
+  root.atlasExternalReferences={create,snapshot};
 })(typeof globalThis!=="undefined"?globalThis:this);

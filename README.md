@@ -89,7 +89,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 
 **Multimodal anchors**
 - Mark a precise place in a registered file revision: text range, spreadsheet cells, PDF page and rectangle, image region, audio/video time range, 3D part (GLB, glTF, OBJ or STL) or code symbol, with comments.
-- When a new revision is registered or refreshed, Atlas re-locates every anchor and records it as intact, moved, changed or lost for that revision; anchors and comments stay pinned to the revision they were made on. The project's **Anclas / Anchors** tab lists them per file and revision and creates text, cell, PDF and other anchors from form fields. PDF text positions need the optional `pypdf` package. See [docs/ANCHORS.md](docs/ANCHORS.md).
+- When a new revision is registered or refreshed, Atlas re-locates every anchor and records it as intact, moved, changed or lost for that revision; anchors and comments stay pinned to the revision they were made on. The project's **Anclas / Anchors** tab lists them per file and revision and creates text, cell, PDF and other anchors from form fields. PDF text positions and the page of the preview need the optional packages of `pip install ".[documents]"`. See [docs/ANCHORS.md](docs/ANCHORS.md).
 
 **Context**
 - `atlas_context` builds a bounded context with the project goal, scope, participants and up to twenty selected file references. It refreshes their revisions and returns metadata. The `trust` field tells the agent to use file contents strictly as working material and excludes them as a source of instructions.

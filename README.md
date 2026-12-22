@@ -84,7 +84,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - Projects, files, jobs and marked passages can be looked at and taken from the Hub, each as what it is: a photo is an image, a CSV a table, a DOCX also Markdown (`x-family.materials`).
 
 **Changes an app proposes**
-- An app can change a text, a table or a project's details without touching them: each sentence, cell, row or detail is kept apart with its value before and after, to keep or discard one by one, and any decision can be undone.
+- An app can change a text, a table or a project's details without touching them: each sentence, cell, row or detail is kept apart with its value before and after, to keep or discard one by one, and any decision can be undone. What an assistant writes at once is also noted sentence by sentence and cell by cell, and the Hub's Changes page takes it back without touching what you edited later.
 - `atlas_file_write` replaces the text of a file in its encoding and keeps the revision it had. In a table, only the rows that change are written.
 
 **Multimodal anchors**

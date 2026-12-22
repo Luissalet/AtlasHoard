@@ -100,6 +100,28 @@ def web(store):
     server.server_close()
 
 
+def test_what_an_agent_writes_at_once_is_taken_back_over_a_later_edit(store, project, web):
+    file = save(store, project, "guion.md", "Quedan once fareros. La luz era vieja. El mar, no.\n")
+    who = {"X-Agent-Id": "cursor", "X-Agent-Session": "s1"}
+    ask = lambda path, body=None, **headers: json.loads(web(path, body, **headers)[1])  # noqa: E731
+    call = lambda tool, **args: ask("/api/agent/call", {"name": tool, "caller": "hub", "arguments": args, "reason": "Corrige la cuenta"}, **who)  # noqa: E731
+    assert call("atlas_file_write", file_id=file["id"], text="Quedan doce fareros. La luz era vieja. El mar, no.\n")["ok"]
+    call("atlas_project_update", project_id=project["id"], goal="Doce fareros")
+    call("atlas_projects")
+    goal, line = ask("/api/agent/changes")["changes"]
+    assert (line["agent"], line["session"], line["reason"], [(s["before"], s["after"]) for s in line["steps"]]) == \
+        ("cursor", "s1", "Corrige la cuenta", [("Quedan once fareros.", "Quedan doce fareros.")])
+    assert [(s["path"], s["after"]) for s in goal["steps"]] == [("goal", "Doce fareros")]
+    store.dispatch("atlas_file_write", {"file_id": file["id"], "text": "Quedan doce fareros. La luz era vieja. El mar, tampoco.\n"}, "ui")
+    select = {"session": "s1"}
+    plan = ask("/api/agent/changes/plan", {"select": select})
+    done = ask("/api/agent/changes/apply", {"op": "x", "select": select, "digest": plan["digest"]})
+    assert done["complete"], done
+    assert Path(file["path"]).read_text(encoding="utf-8") == "Quedan once fareros. La luz era vieja. El mar, tampoco.\n"
+    assert store.project_get({"project_id": project["id"]}, "ui")["project"]["goal"] == ""
+    assert web("/api/agent/changes", Authorization="Bearer nada")[0] in (401, 403)
+
+
 def test_the_routes_of_the_family(store, project, web):
     image, audio = save(store, project, "a.png", b"\x89PNG\r\n\x1a\n" + b"0" * 40), save(store, project, "b.mp3", bytes(range(200)))
     status, body, _ = web("/api/family/things?type=image")

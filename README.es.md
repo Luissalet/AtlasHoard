@@ -84,7 +84,7 @@ Cada aplicación conserva su propia base de datos. Atlas sigue las rutas de los 
 - Los proyectos, archivos, encargos y pasajes marcados se ven y se cogen desde el Hub, cada uno como lo que es: una foto es una imagen, un CSV una tabla, un DOCX también Markdown (`x-family.materials`).
 
 **Cambios que propone una app**
-- Una app puede cambiar un texto, una tabla o los datos de un proyecto sin tocarlos: cada frase, celda, fila o dato se guarda aparte con su valor de antes y el de después, para conservarlo o descartarlo uno a uno, y cualquier decisión se deshace.
+- Una app puede cambiar un texto, una tabla o los datos de un proyecto sin tocarlos: cada frase, celda, fila o dato se guarda aparte con su valor de antes y el de después, para conservarlo o descartarlo uno a uno, y cualquier decisión se deshace. Lo que un asistente escribe directamente también se apunta frase a frase y celda a celda, y la página Cambios del Hub lo deshace sin tocar lo que hayas editado después.
 - `atlas_file_write` cambia el texto de un archivo en su codificación y guarda la revisión que tenía. En una tabla solo se escriben las filas que cambian.
 
 **Anclas multimodales**

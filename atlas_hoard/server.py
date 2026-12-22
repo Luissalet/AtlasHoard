@@ -17,7 +17,7 @@ from .hoard_link import family
 from .hoard_link.copilot import COPILOT_PUBLIC_PATHS
 from .hoard_link.copilot_stdlib import CopilotRelay
 from .hoard_link.agentkit import AppError
-from .hoard_link import fam_gestures, fam_proposals
+from .hoard_link import fam_gestures, fam_proposals, fam_undo
 
 UI = Path(__file__).parent / "ui"
 MAX_BODY = 256 * 1024
@@ -32,9 +32,18 @@ def make_server(store, token, port=0):
     proposals = proposed.build(store, catalogue(common=False))
     writes = {tool["name"] for tool in catalogue(common=False) if not tool["annotations"]["readOnlyHint"]}
 
+    def who_calls(body, headers):
+        return {"agent": str(body.get("agent") or headers.get("X-Agent-Id") or "")[:80], "session": str(body.get("session") or headers.get("X-Agent-Session") or "")[:120]}
+
+    def recorded(body, tool, arguments, headers, run):
+        """Run an agent's call and write down what it changed, so that the person can take it back from the Hub."""
+        who = who_calls(body, headers)
+        return proposals.changes.around(tool, arguments, run, agent=who["agent"] or str(body.get("caller") or "")[:80], session=who["session"],
+                                        reason=str(body.get("reason") or "")[:300], read_only=tool not in writes)
+
     def as_proposal(body, tool, arguments, headers):
         """The answer of a call made «as a proposal» (or of a ``proposal_*`` tool); None when it runs as always."""
-        who = {"agent": str(body.get("agent") or headers.get("X-Agent-Id") or "")[:80], "session": str(body.get("session") or headers.get("X-Agent-Session") or "")[:120]}
+        who = who_calls(body, headers)
         if proposals.has_tool(tool):
             return proposals.call_tool(tool, arguments, **who)
         apart = proposals.plan(tool, arguments, write=tool in writes, mode=str(body.get("mode") or headers.get("X-Hoard-Mode") or ""),
@@ -147,6 +156,9 @@ def make_server(store, token, port=0):
             if path in materials.PATHS:
                 status, body, file = materials.answer(provider, path, urlsplit(self.path).query)
                 return materials.send(self, *file) if file else self.reply(body, status)
+            undo = fam_undo.serve(proposals.changes, "GET", path, urlsplit(self.path).query)
+            if undo is not None:
+                return self.reply(*undo)
             if path == fam_proposals.PATH or path.startswith(fam_proposals.PATH + "/"):
                 return self.proposal_answer(lambda: proposed.get(proposals, path, urlsplit(self.path).query))
             if path in family_related.ROUTES:
@@ -240,6 +252,16 @@ def make_server(store, token, port=0):
             path = urlsplit(self.path).path
             if path.startswith(fam_gestures.HUB_PATH + "/"):
                 return self.ask_hub("POST")
+            if path.startswith(fam_undo.ROUTE + "/"):
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    length = -1
+                if not 0 <= length <= 8 * MAX_BODY:
+                    self.close_connection = True
+                    return self.reply({"ok": False, "error": "bad request"}, 400)
+                undo = fam_undo.serve(proposals.changes, "POST", path, "", self.rfile.read(length))
+                return self.reply(*(undo or ({"ok": False, "error": "not found"}, 404)))
             if path == fam_proposals.PATH or path.startswith(fam_proposals.PATH + "/"):
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
@@ -272,7 +294,8 @@ def make_server(store, token, port=0):
                     }})
                 result = as_proposal(body, tool, arguments, self.headers) if identity == "agent" and isinstance(arguments, dict) else None
                 if result is None:
-                    result = store.dispatch(tool, arguments, caller)
+                    run = lambda: store.dispatch(tool, arguments, caller)  # noqa: E731
+                    result = recorded(body, tool, arguments, self.headers, run) if identity == "agent" and isinstance(arguments, dict) else run()
                 family.record_call(tool, ok=True, caller=caller)
                 return self.reply({"ok": True, "tool": tool, "result": result})
             except StoreError as exc:

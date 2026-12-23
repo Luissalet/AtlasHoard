@@ -568,5 +568,34 @@ if (typeof window !== "undefined" && globalThis.atlasCopilotContext) {
   window.addEventListener("hoard:copilot-turn-end", scheduleRefresh);
   window.hoardCopilot = {context: copilotContext, onTurnEnd: scheduleRefresh};
 }
+// Files dropped from the desktop go to the open project, through the same upload form.
+(() => {
+  const desktop = event => [...event.dataTransfer?.types || []].includes("Files");
+  const target = () => activeProject && $("#upload-files");
+  let depth = 0, notice = null;
+  const hide = () => { depth = 0; notice?.remove(); notice = null; };
+  window.addEventListener?.("dragenter", event => {
+    if (!desktop(event) || !target()) return;
+    event.preventDefault(); depth += 1;
+    if (notice) return;
+    notice = node("div", familyLanguage() === "en" ? `Drop to upload to ${activeProject.name}` : `Suelta para subirlo a ${activeProject.name}`);
+    notice.setAttribute("role", "status");
+    notice.style.cssText = "position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:60;pointer-events:none;max-width:90vw;padding:12px 18px;background:var(--hoard-surface);border:1px dashed var(--hoard-accent);border-radius:var(--hoard-radius)";
+    document.body.append(notice);
+  });
+  window.addEventListener?.("dragover", event => { if (desktop(event) && target()) event.preventDefault(); });
+  window.addEventListener?.("dragleave", event => { if (desktop(event) && notice && --depth <= 0) hide(); });
+  window.addEventListener?.("drop", event => {
+    hide();
+    const input = target();
+    if (event.defaultPrevented || !desktop(event) || !input || !event.dataTransfer.files.length) return;
+    event.preventDefault();
+    if (input.disabled) return;
+    input.closest("details").open = true;
+    input.files = event.dataTransfer.files;
+    input.form.requestSubmit();
+    input.closest("details").scrollIntoView({block: "nearest"});
+  });
+})();
 familyLinks();
 refresh();

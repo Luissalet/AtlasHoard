@@ -35,7 +35,7 @@ Applications keep their own databases. Atlas tracks live paths and updates recor
 - The detail of the project gathers what there is **to review**, the ways to **bring files in** and what **prepares and links** them. **Unconfirmed sends** opens the handoffs with that filter. **Open saved sets** opens the panel and focuses its search when there are sets.
 
 **Files**
-- **Upload files to Shared** adds one or more files from the browser and registers each finished upload. If the name is already in use, Atlas selects an available name.
+- **Upload files to Shared** adds one or more files from the browser and registers each finished upload. If the name is already in use, Atlas selects an available name. Files dropped from the desktop onto an open project go the same way.
 - **Registrar archivo** takes a relative path such as `shared/cover.png` and an optional descriptive title. Registering an existing path keeps its ID and refreshes the revision. Files get an ID, a `hoard://atlas/file/<id>` URI, a SHA-256 revision and a size.
 - The detail of a file shows its preview, type, size, path, application and revision. **Copy address** copies its URI. **Read again** reads the original and refreshes the registered metadata (a missing file keeps its last registered revision, shown as such). Hash inspection is limited to 512 MiB per file; larger files can still be used in the project folders.
 - **Sources and derived files** in the file card opens the registered inputs and outputs, with the operation and version of each result. **Publish dependency** links an output to its source in central memory and includes their exact revisions. **Publish result links** publishes all source links from project items to review or a revision's outputs.

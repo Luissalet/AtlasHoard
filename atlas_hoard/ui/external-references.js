@@ -154,6 +154,7 @@
     const input = node("input");
     input.type = "file";
     input.multiple = true;
+    input.id = "upload-files";
     label.append(input);
     const submit = node("button", tr("Subir y registrar", "Upload and register"), "wide");
     submit.type = "submit";

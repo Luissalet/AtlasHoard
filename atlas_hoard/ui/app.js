@@ -570,6 +570,7 @@ if (typeof window !== "undefined" && globalThis.atlasCopilotContext) {
 }
 // Files dropped from the desktop go to the open project, through the same upload form.
 (() => {
+  if (typeof window === "undefined") return;
   const desktop = event => [...event.dataTransfer?.types || []].includes("Files");
   const target = () => activeProject && $("#upload-files");
   let depth = 0, notice = null;

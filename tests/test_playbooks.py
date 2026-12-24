@@ -84,3 +84,11 @@ def test_a_recipe_written_by_hand_only_uses_what_comes_before(store):
     recipe["steps"][0].pop("uses")
     saved = store.dispatch("atlas_playbook_save", recipe)["playbook"]
     assert [step["uses"] for step in saved["steps"]] == [["notes"], ["draft"]]
+
+
+def test_a_recipe_can_be_saved_again_as_it_was_read(store):
+    project = finished_job(store)
+    made = store.dispatch("atlas_playbook_save", {"name": "Two steps", "inputs": [{"label": "Notes"}], "steps": [{"title": "Review"}, {"title": "Choose"}]})["playbook"]
+    store.dispatch("atlas_playbook_remove", {"id": made["id"]})
+    again = store.dispatch("atlas_playbook_save", {"project_id": project["id"], **{k: made[k] for k in ("name", "goal", "inputs", "steps")}})["playbook"]
+    assert again["steps"] == made["steps"] and again["inputs"] == made["inputs"]

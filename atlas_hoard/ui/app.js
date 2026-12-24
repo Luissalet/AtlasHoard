@@ -1,8 +1,11 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
-let projects = [], selected = null, area = "shared", activeProject = null, loadGeneration = 0;
+let projects = [], selected = null, area = "shared", activeProject = null, activeView = null, loadGeneration = 0;
 let projectTab = "files";
 let fileDetails = null;
+let openDocument = null, jobsPanel = null, jobArrival = "";
+let fileOrder = "added";
+const ORDERS = {added:["Más recientes",(a,b)=>(b.updated||0)-(a.updated||0)],title:["Nombre",(a,b)=>a.title.localeCompare(b.title,"es",{numeric:true})],size:["Tamaño",(a,b)=>(b.size||0)-(a.size||0)]};
 let projectFilters = {query:"",state:"",sphere:""}, projectFilterGeneration = 0, projectFilterTimer;
 let projectEditorOpen = false, projectEditorElement = null;
 const projectDrafts = new Map();
@@ -12,7 +15,7 @@ let searchState = {query: "", area: "all", availability: "all", result: null}, s
 const labels = {faustus:"Faustus",writer:"Writer",lumiere:"Lumiere",prospero:"Prospero",borges:"Borges",kafka:"Kafka",daguerre:"Daguerre",scheherazade:"Scheherazade"};
 const appName = (id) => labels[id] || id;
 const node = (tag, text, cls) => {const e=document.createElement(tag); if(text!==undefined)e.textContent=text; if(cls)e.className=cls; return e;};
-function message(text, error=false) {const el=$("#message");el.textContent=text;el.dataset.error=String(error);el.hidden=!text;}
+function message(text, error=false, actions=[]) {const el=$("#message");el.textContent=text;for(const[label,action]of actions)el.append(" ",button(label,()=>{el.hidden=true;action();},"quiet"));el.dataset.error=String(error);el.hidden=!text;}
 async function api(path, body) {const res=await fetch(path,{method:body?"POST":"GET",credentials:"same-origin",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});const result=await res.json();if(!res.ok||result.ok===false)throw Object.assign(new Error(result.error||"Atlas no pudo completar la operación. Prueba de nuevo."), {status:res.status});return result.result||result;}
 const call=(name,arguments_)=>api("/api/agent/call",{name:`atlas_${name}`,arguments:arguments_});
 async function copy(value) {try{await navigator.clipboard.writeText(value);message("Ruta copiada. Puedes usarla en cualquier aplicación del proyecto.");return true;}catch(e){message("No se pudo copiar. Selecciona la ruta y cópiala con Ctrl+C.",true);return false;}}
@@ -82,6 +85,10 @@ function drawFileDetails(panel, details) {
   const actions=node("div",undefined,"form-actions");
   actions.append(button(familyWords().copy,()=>copyAddress(familyUri("file",file.id))));
   actions.append(button("Copiar referencia",async()=>{try{await navigator.clipboard.writeText(file.uri);feedback.textContent="Referencia copiada.";}catch(error){feedback.textContent="No se pudo copiar. Selecciona la referencia y usa Ctrl+C.";}}));
+  if(file.exists){
+    actions.append(button("Abrir aquí",()=>showDocument(file)));
+    if(!file.external)actions.append(button("Nuevo encargo",()=>startJob(file)));
+  }
   const update=button(details.busy?"Actualizando…":"Actualizar metadatos",async()=>{
     details.busy=true;details.error="";drawFileDetails(panel,details);
     try{
@@ -92,7 +99,22 @@ function drawFileDetails(panel, details) {
     }catch(error){details.error=error.message;}
     finally{details.busy=false;if(fileDetails===details&&selected===details.projectId&&projectTab==="files")drawFileDetails($("#file-details"),details);}
   });update.disabled=details.busy;actions.append(update);panel.append(actions,feedback);
+  const proposal=node("hoard-proposal");proposal.setAttribute("uri",familyUri("file",file.id));panel.append(proposal);
   panel.append(familyRelated(details.view.project, file, heading));
+}
+/** The file in place of the list, to look at it or change it. It stays open while the page reads the project again. */
+function showDocument(file) {
+  closeDocument();projectTab="files";
+  const element=globalThis.atlasDocuments.open(file,{call,message,back:()=>{closeDocument();openFileDetails(file,activeView);},changed:()=>{refreshInPlace();}});
+  openDocument={projectId:selected,element};render(activeView);
+  element.scrollIntoView?.({block:"start"});$("#document-title")?.focus?.({preventScroll:true});
+}
+function closeDocument() {openDocument?.element.close?.();openDocument=null;}
+function startJob(file) {closeDocument();projectTab="jobs";jobsPanel=null;render(activeView);jobsPanel?.element.start(file);}
+function jobsView(view) {
+  if(jobsPanel?.projectId!==view.project.id)jobsPanel={projectId:view.project.id,element:globalThis.atlasJobs.create({view,call,message,arrival:jobArrival,
+    openFile:async id=>{let file=activeView.files.find(item=>item.id===id);if(!file){await refreshInPlace();file=activeView.files.find(item=>item.id===id);}if(file){projectTab="files";openFileDetails(file,activeView);}}})};
+  jobArrival="";return jobsPanel.element;
 }
 function fileRegistrationPanel(view) {
   const p=view.project, openArea=area, key=JSON.stringify([p.id,openArea]), CC=globalThis.atlasCopilotContext;
@@ -248,7 +270,8 @@ async function openAddress() {
     if (generation !== loadGeneration) return false;
     selected = found.project_id;
     area = "shared";
-    projectTab = {anchor:"anchors", result:"results"}[kind] || "files";
+    projectTab = {anchor:"anchors", result:"results", run:"jobs"}[kind] || "files";
+    if (kind === "run") jobArrival = query.get("run");
     fileDetails = null;
     addressFocus = {...found, kind};
     addressFile = found.file || null;
@@ -281,7 +304,7 @@ async function choose(id) {
   }
   addressFocus = null;
   addressFile = null;
-  invalidateReferences();fileDetails=null;selected=id;area="shared";projectTab="files";projectEditorOpen=false;searchState={query:"",area:"all",availability:"all",result:null};searchGeneration++;projectNavigation();await showProject();}
+  invalidateReferences();fileDetails=null;closeDocument();jobsPanel=null;selected=id;area="shared";projectTab="files";projectEditorOpen=false;searchState={query:"",area:"all",availability:"all",result:null};searchGeneration++;projectNavigation();await showProject();}
 async function showProject() {invalidateReferences();if(!selected)return;const requestedId=selected,generation=++loadGeneration;activeProject=null;const loading=node("section",undefined,"empty");loading.append(node("h2","Cargando archivos del proyecto…"));$("#main").replaceChildren(loading);$("#main").setAttribute("aria-busy","true");try{const view=await call("project",{project_id:requestedId});if(generation!==loadGeneration||selected!==requestedId)return;activeProject=view.project;renderAddress(view);}catch(e){if(generation===loadGeneration&&selected===requestedId){loading.replaceChildren(node("p","No se pudo abrir el proyecto. Selecciónalo de nuevo para reintentar."));message(e.message,true);}}finally{if(generation===loadGeneration)$("#main").removeAttribute("aria-busy");}}
 function icon() {const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 24 28");svg.setAttribute("aria-hidden","true");const path=document.createElementNS(svg.namespaceURI,"path");path.setAttribute("d","M5 2h9l5 5v19H5z M14 2v6h5 M8 13h8 M8 17h8 M8 21h5");svg.append(path);return svg;}
 function invalidateReferences() {
@@ -495,11 +518,11 @@ function familyRelated(project, file, heading = $("#project-title .project-headi
   update();
   return block;
 }
-function render(view, resultId) {if(addressFile?.project_id===view.project.id&&!view.files.some(file=>file.id===addressFile.id))view={...view,files:[...view.files,addressFile]};const focus=captureProjectEditorFocus();const main=$("#main");main.replaceChildren();projectEditorElement=null;const p=view.project;const title=node("section",undefined,"project-title");title.id="project-title";title.tabIndex=-1;const heading=node("div",undefined,"project-heading");Object.assign(heading.dataset,{hoardThing:familyUri("project",p.id),hoardType:"data",hoardTitle:p.name,hoardDrag:"off"});const edit=button(projectEditorOpen?"Cerrar edición":"Editar proyecto",async()=>{if(projectEditorOpen){projectEditorOpen=false;if(projectEditorElement)projectEditorElement.hidden=true;edit.textContent="Editar proyecto";edit.setAttribute("aria-expanded","false");return;}projectEditorOpen=true;edit.disabled=true;const updated=await refreshInPlace();if(selected===p.id){if(updated)$("#project-edit-name")?.focus();else{projectEditorOpen=false;message("No se pudieron leer los datos del proyecto. Prueba de nuevo.",true);}}edit.disabled=false;});edit.id="edit-project";edit.setAttribute("aria-expanded",String(projectEditorOpen));const actions=node("div",undefined,"form-actions");actions.append(button(familyWords().copy,()=>copyAddress(familyUri("project",p.id))),edit);heading.append(node("h2",p.name),actions);title.append(heading);if(p.goal)title.append(node("p",p.goal));if(p.state==="archived")title.append(node("p","Proyecto archivado; sus archivos se conservan.","state"));main.append(title);if(projectEditorOpen){projectEditorElement=projectEditorPanel(p);main.append(projectEditorElement);restoreProjectEditorFocus(focus);}const tabs=node("nav",undefined,"folders");tabs.setAttribute("aria-label","Vistas del proyecto");for(const [key,label] of [["files","Archivos"],["results","Resultados reutilizables"],["anchors",globalThis.atlasAnchors?.tab || "Anclas"]]){const b=button(label,()=>{projectTab=key;render(view);});b.setAttribute("aria-pressed",String(projectTab===key));tabs.append(b);}main.append(tabs);if(projectTab==="results"){main.append(globalThis.atlasDerivedResults.create({view,call,message,copy,copyAddress,resultId,markArrival,showAddressError}),familyRelated(p));return;}if(projectTab==="anchors"&&globalThis.atlasAnchors){main.append(globalThis.atlasAnchors.create({view,call,message,copy:copyAddress,markArrival,showAddressError}),familyRelated(p));return;}main.append(referencePanel(view),searchPanel(view));const inspection=fileDetailsPanel(view);if(inspection)main.append(inspection);
+function render(view, resultId) {if(addressFile?.project_id===view.project.id&&!view.files.some(file=>file.id===addressFile.id))view={...view,files:[...view.files,addressFile]};activeView=view;const focus=captureProjectEditorFocus();const main=$("#main");main.replaceChildren();projectEditorElement=null;const p=view.project;const title=node("section",undefined,"project-title");title.id="project-title";title.tabIndex=-1;const heading=node("div",undefined,"project-heading");Object.assign(heading.dataset,{hoardThing:familyUri("project",p.id),hoardType:"data",hoardTitle:p.name,hoardDrag:"off"});const edit=button(projectEditorOpen?"Cerrar edición":"Editar proyecto",async()=>{if(projectEditorOpen){projectEditorOpen=false;if(projectEditorElement)projectEditorElement.hidden=true;edit.textContent="Editar proyecto";edit.setAttribute("aria-expanded","false");return;}projectEditorOpen=true;edit.disabled=true;const updated=await refreshInPlace();if(selected===p.id){if(updated)$("#project-edit-name")?.focus();else{projectEditorOpen=false;message("No se pudieron leer los datos del proyecto. Prueba de nuevo.",true);}}edit.disabled=false;});edit.id="edit-project";edit.setAttribute("aria-expanded",String(projectEditorOpen));const actions=node("div",undefined,"form-actions");actions.append(button(familyWords().copy,()=>copyAddress(familyUri("project",p.id))),edit);heading.append(node("h2",p.name),actions);title.append(heading);if(p.goal)title.append(node("p",p.goal));if(p.state==="archived")title.append(node("p","Proyecto archivado; sus archivos se conservan.","state"));main.append(title);if(projectEditorOpen){projectEditorElement=projectEditorPanel(p);main.append(projectEditorElement);restoreProjectEditorFocus(focus);}const tabs=node("nav",undefined,"folders");tabs.setAttribute("aria-label","Vistas del proyecto");for(const [key,label] of [["files","Archivos"],["jobs","Encargos"],["results","Resultados reutilizables"],["anchors",globalThis.atlasAnchors?.tab || "Anclas"]]){const b=button(label,()=>{closeDocument();jobsPanel=null;projectTab=key;render(view);});b.setAttribute("aria-pressed",String(projectTab===key));tabs.append(b);}main.append(tabs);if(projectTab==="jobs"&&globalThis.atlasJobs){main.append(jobsView(view));return;}if(openDocument?.projectId===p.id&&projectTab==="files"){main.append(openDocument.element);return;}if(projectTab==="results"){main.append(globalThis.atlasDerivedResults.create({view,call,message,copy,copyAddress,resultId,markArrival,showAddressError}),familyRelated(p));return;}if(projectTab==="anchors"&&globalThis.atlasAnchors){main.append(globalThis.atlasAnchors.create({view,call,message,copy:copyAddress,markArrival,showAddressError}),familyRelated(p));return;}main.append(referencePanel(view),searchPanel(view));const inspection=fileDetailsPanel(view);if(inspection)main.append(inspection);
 const folders=node("nav",undefined,"folders");folders.setAttribute("aria-label","Carpetas del proyecto");for(const [key,label] of [["shared","Compartidos"],...p.members.map(a=>[a,appName(a)])]){const b=button(label,()=>{area=key;render(view);});b.setAttribute("aria-pressed",String(area===key));folders.append(b);}main.append(folders);
 const folder=area==="shared"?p.shared_path:p.hoard_paths[area];const location=node("section",undefined,"location");location.setAttribute("aria-label","Ruta de la carpeta seleccionada");location.append(node("p",folder,"path"),button("Copiar ruta",()=>copy(folder)));main.append(location);
 main.append(fileRegistrationPanel(view));
-const prefix=area==="shared"?"shared/":`hoards/${area}/`;const files=view.files.filter(f=>(f.relative_path || "").startsWith(prefix));if(files.length){const wrap=node("div",undefined,"table-wrap"),table=node("table"),head=node("thead"),hr=node("tr");for(const h of ["Archivo","Registrado por","Acceso"])hr.append(node("th",h));head.append(hr);table.append(head);const body=node("tbody");for(const f of files){const row=node("tr"),name=node("td"),line=node("div",undefined,"file-name");Object.assign(row.dataset,{hoardThing:familyUri("file",f.id),hoardType:"document",hoardTitle:f.title});const details=node("div");details.append(node("strong",f.title),node("p",f.relative_path));if(!f.exists)details.append(node("p","El archivo no está en su ruta. Comprueba si lo has movido.","state"));line.append(icon(),details);name.append(line);const app=node("td",appName(f.app),"muted"),access=node("td");access.className="file-row-actions";access.append(button("Copiar ruta",()=>copy(f.path)));access.append(button("Ver detalles",()=>openFileDetails(f,view)));row.append(name,app,access);body.append(row);}table.append(body);wrap.append(table);main.append(wrap);}else{const empty=node("section",undefined,"folder-empty");empty.append(node("h3","Esta carpeta está lista para usar"),node("p","Guarda aquí un PNG, un documento o el proyecto nativo de tu aplicación. Después regístralo para que los demás Hoards puedan encontrarlo."));main.append(empty);}
+const prefix=area==="shared"?"shared/":`hoards/${area}/`;const files=view.files.filter(f=>(f.relative_path || "").startsWith(prefix)).sort(ORDERS[fileOrder][1]);if(files.length>1){const label=node("label","Ordenar por","file-order"),order=node("select");for(const [key,[text]] of Object.entries(ORDERS)){const option=node("option",text);option.value=key;order.append(option);}order.value=fileOrder;order.addEventListener("change",()=>{fileOrder=order.value;render(view);$(".file-order select")?.focus();});label.append(order);main.append(label);}if(files.length){const wrap=node("div",undefined,"table-wrap"),table=node("table"),head=node("thead"),hr=node("tr");for(const h of ["Archivo","Registrado por","Acceso"])hr.append(node("th",h));head.append(hr);table.append(head);const body=node("tbody");for(const f of files){const row=node("tr"),name=node("td"),line=node("div",undefined,"file-name");Object.assign(row.dataset,{hoardThing:familyUri("file",f.id),hoardType:"document",hoardTitle:f.title});const details=node("div");details.append(node("strong",f.title),node("p",f.relative_path));if(!f.exists)details.append(node("p","El archivo no está en su ruta. Comprueba si lo has movido.","state"));line.append(icon(),details);name.append(line);const app=node("td",appName(f.app),"muted"),access=node("td");access.className="file-row-actions";access.append(button("Copiar ruta",()=>copy(f.path)));access.append(button("Ver detalles",()=>openFileDetails(f,view)));row.append(name,app,access);body.append(row);}table.append(body);wrap.append(table);main.append(wrap);}else{const empty=node("section",undefined,"folder-empty");empty.append(node("h3","Esta carpeta está lista para usar"),node("p","Guarda aquí un PNG, un documento o el proyecto nativo de tu aplicación. Después regístralo para que los demás Hoards puedan encontrarlo."));main.append(empty);}
 main.append(globalThis.atlasExternalReferences.create({view,call,copy,refresh:refreshInPlace}));
 const members=node("section",undefined,"members");members.append(node("h3","Trabajan en este proyecto"),node("p",p.members.map(appName).join(" · ")),node("p","Los archivos compartidos son originales de trabajo. Si los editas en otra aplicación, el cambio se ve en la misma ruta."));main.append(members);if(!inspection)main.append(familyRelated(p));}
 async function refresh() {try{const status=await api("/api/status");projects=status.projects;$("#disk-root").textContent=status.root;projectNavigation();if(await openAddress())return;if(projects.length&&!selected)selected=projects[0].id;if(selected){projectNavigation();await showProject();}}catch(e){message("No se pudo leer el disco compartido. "+e.message,true);}}

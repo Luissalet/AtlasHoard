@@ -62,7 +62,7 @@ def clean_spec(args):
         make = clean_make(entry.get("make"))
         steps.append({"key": key(entry, title), "title": title, **({"make": make} if make else {}),
                       "instructions": text(entry.get("instructions", ""), "instructions", 8000),
-                      "uses": list(dict.fromkeys(uses)), "output": text(entry.get("output", ""), "output") or None,
+                      "uses": list(dict.fromkeys(uses)), "output": text(entry.get("output") or "", "output") or None,
                       "app": app_id(entry["app"]) if entry.get("app") else None, "checks": checks(entry)})
     return {"goal": text(args.get("goal", ""), "goal", 2000), "inputs": inputs, "steps": steps}
 

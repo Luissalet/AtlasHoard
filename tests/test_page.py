@@ -155,7 +155,7 @@ def test_the_shared_look_and_gestures_are_served(catalogue, headless, project):
     page = opened(headless, catalogue[1], project)
     info = page.request.get(catalogue[1] + "/api/family/gestures/info").json()
     assert info["app"] == "atlas" and info["things"]
-    assert "--hoard-base" in page.request.get(catalogue[1] + "/api/family/theme.css").text()
+    assert "--hoard-deep" in page.request.get(catalogue[1] + "/api/family/theme.css").text()
     assert page.request.get(catalogue[1] + "/api/family/hub/api/config").status == 404
     assert page.request.get(catalogue[1] + "/api/family/faults/here?screen=%2F").status == 200      # what is told to be wrong here
     page.locator("#files tbody tr", has_text="Script").click()
